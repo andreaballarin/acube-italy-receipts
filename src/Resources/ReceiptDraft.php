@@ -14,7 +14,7 @@ use AndreaBallarin\ACubeItalyReceipts\Model;
  * Proprietà readonly, nessun uuid/documentNumber/status (questi vengono dalla risposta).
  * Se due campi di customer identification non sono compatibili, il costruttore solleva eccezione.
  */
-final readonly class ReceiptDraft extends Model
+final class ReceiptDraft extends Model
 {
     /**
      * @param array<int, ReceiptItem> $items le righe dello scontrino (almeno una richiesta)

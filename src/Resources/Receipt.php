@@ -19,7 +19,7 @@ use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\ReceiptType;
  *
  * Per creare uno scontrino: usa ReceiptDraft e chiama Receipt::create($draft).
  */
-final readonly class Receipt extends ApiResource
+final class Receipt extends ApiResource
 {
     private const string PATH = '/mf1/receipts';
     private const string VOID_PATH = '/mf1/receipts/void';

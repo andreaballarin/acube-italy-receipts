@@ -15,7 +15,7 @@ use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\ReceiptItemType;
  * I campi di importo (quantity, unitPrice, discount, surcharge) sono stringhe
  * per preservare la precisione e garantire correttezza fiscale.
  */
-final readonly class ReceiptItem extends Model
+final class ReceiptItem extends Model
 {
     /**
      * @param string $quantity quantità (es. "1.00"), esattamente 2 decimali, non vuoto
