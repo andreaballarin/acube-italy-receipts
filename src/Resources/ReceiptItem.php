@@ -38,8 +38,8 @@ final readonly class ReceiptItem extends Model
         public ReceiptItemType $type = ReceiptItemType::Goods,
         public ?string $vatRateCode = null,
         public bool $simplifiedVatAllocation = false,
-        public string $discount = '0',
-        public string $surcharge = '0',
+        public string $discount = '0.00',
+        public string $surcharge = '0.00',
         public bool $prepaidOrVoucher = false,
         public bool $complimentary = false,
     ) {
