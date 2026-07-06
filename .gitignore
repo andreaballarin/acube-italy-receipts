@@ -1,0 +1,36 @@
+# Composer
+vendor/
+composer.lock
+
+# Token e credenziali
+.token
+.env
+.env.local
+
+# Certificati mTLS (non committare in git!)
+certs/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# PHP
+*.log
+.php-cs-fixer.cache
+.phpstan.cache
+
+# Test coverage
+coverage/
+.coverage
+*.cache
+
+# Temporary files
+tmp/
+temp/

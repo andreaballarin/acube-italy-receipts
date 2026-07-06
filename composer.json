@@ -1,0 +1,29 @@
+{
+    "name": "andreaballarin/acube-italy-receipts",
+    "description": "Acube Italy Receipts Library",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["acube", "ereceipts", "scontrino-elettronico", "documento-commerciale", "fiscal", "italy"],
+    "require": {
+        "php": "^8.3",
+        "guzzlehttp/guzzle": "^7.8",
+        "guzzlehttp/psr7": "^2.6",
+        "psr/http-client": "^1.0",
+        "psr/http-factory": "^1.0",
+        "psr/http-message": "^1.1 || ^2.0",
+        "psr/log": "^3.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5"
+    },
+    "autoload": {
+        "psr-4": { "AndreaBallarin\\ACubeItalyReceipts\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "AndreaBallarin\\ACubeItalyReceipts\\Tests\\": "tests/" }
+    },
+    "authors": [{"name": "Andrea Ballarin", "email": "ballarinandrea@icloud.com"}],
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "scripts": { "test": "phpunit" }
+}
