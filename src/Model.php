@@ -8,7 +8,7 @@ namespace AndreaBallarin\ACubeItalyReceipts;
  * Classe base per tutti i modelli dati dell'SDK.
  * Fornisce serializzazione JSON e hydration da array.
  */
-abstract class Model implements \JsonSerializable
+abstract readonly class Model implements \JsonSerializable
 {
     /**
      * Costruisce un'istanza della classe da un array (tipicamente decodificato da JSON).

@@ -25,7 +25,7 @@ namespace AndreaBallarin\ACubeItalyReceipts;
  * La modalità statica è comoda per test semplici e script, mentre instance-based
  * è preferibile per applicazioni con container DI (Symfony, Laravel, ecc.).
  */
-abstract class ApiResource extends Model
+abstract readonly class ApiResource extends Model
 {
     /** Client condiviso a livello di processo (modalità statica) */
     private static ?Client $sharedClient = null;
