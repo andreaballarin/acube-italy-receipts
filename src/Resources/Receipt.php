@@ -23,6 +23,12 @@ final class Receipt extends ApiResource
 {
     private const string PATH = '/mf1/receipts';
     private const string VOID_PATH = '/mf1/receipts/void';
+    private const string VOID_VIA_DIFFERENT_DEVICE_PATH = '/mf1/receipts/void-via-different-device';
+    private const string VOID_WITH_PROOF_PATH = '/mf1/receipts/void-with-proof';
+    private const string RETURN_PATH = '/mf1/receipts/return';
+    private const string RETURN_VIA_DIFFERENT_DEVICE_PATH = '/mf1/receipts/return-via-different-device';
+    private const string RETURN_WITH_PROOF_PATH = '/mf1/receipts/return-with-proof';
+    private const string RECEIPTS_FOR_PEM_PATH_FORMAT = '/mf1/pems/%s/receipts';
 
     /**
      * @param string $uuid identificatore univoco del documento (RFC 4122)
@@ -194,5 +200,204 @@ final class Receipt extends ApiResource
 
         // Ritorna il documento di void
         return self::fromArray($response);
+    }
+
+    /**
+     * Annulla un documento emesso da un dispositivo diverso (es. un RT o RT Server).
+     *
+     * @param VoidViaDifferentDeviceInput $input i dati del documento originale da annullare
+     *
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return self il documento di void appena emesso
+     */
+    public static function voidViaDifferentDevice(VoidViaDifferentDeviceInput $input): self
+    {
+        $response = self::client()->request('POST', self::VOID_VIA_DIFFERENT_DEVICE_PATH, $input->toArray());
+
+        return self::fromArray($response);
+    }
+
+    /**
+     * Annulla un documento tramite una prova d'acquisto alternativa (es. scontrino POS).
+     *
+     * @param VoidWithProofInput $input i dati della prova d'acquisto
+     *
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return self il documento di void appena emesso
+     */
+    public static function voidWithProof(VoidWithProofInput $input): self
+    {
+        $response = self::client()->request('POST', self::VOID_WITH_PROOF_PATH, $input->toArray());
+
+        return self::fromArray($response);
+    }
+
+    /**
+     * Rende righe di un documento emesso dallo stesso PEM.
+     *
+     * @param ReturnViaSamePemInput $input le righe da rendere e il numero del documento originale
+     *
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return self il documento di reso appena emesso
+     */
+    public static function returnItems(ReturnViaSamePemInput $input): self
+    {
+        $response = self::client()->request('POST', self::RETURN_PATH, $input->toArray());
+
+        return self::fromArray($response);
+    }
+
+    /**
+     * Rende righe di un documento emesso da un dispositivo diverso.
+     *
+     * @param ReturnViaDifferentDeviceInput $input i dati del documento originale e le righe da rendere
+     *
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return self il documento di reso appena emesso
+     */
+    public static function returnViaDifferentDevice(ReturnViaDifferentDeviceInput $input): self
+    {
+        $response = self::client()->request('POST', self::RETURN_VIA_DIFFERENT_DEVICE_PATH, $input->toArray());
+
+        return self::fromArray($response);
+    }
+
+    /**
+     * Rende righe tramite una prova d'acquisto alternativa (es. scontrino POS).
+     *
+     * @param ReturnViaProofInput $input i dati della prova d'acquisto e le righe da rendere
+     *
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return self il documento di reso appena emesso
+     */
+    public static function returnWithProof(ReturnViaProofInput $input): self
+    {
+        $response = self::client()->request('POST', self::RETURN_WITH_PROOF_PATH, $input->toArray());
+
+        return self::fromArray($response);
+    }
+
+    /**
+     * Recupera le quantità ancora rendibili delle righe di un documento emesso.
+     *
+     * @param string $uuid il documento UUID (RFC 4122)
+     *
+     * @throws \InvalidArgumentException se l'UUID è malformato
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return ReturnableReceiptItem[] le righe con le quantità rendibili
+     */
+    public static function returnableItems(string $uuid): array
+    {
+        UuidValidator::assertValid($uuid, 'uuid');
+
+        $response = self::client()->request('GET', self::PATH . '/' . rawurlencode($uuid) . '/returnable-items');
+
+        return array_map(
+            static fn (mixed $item): ReturnableReceiptItem => ReturnableReceiptItem::fromArray((array) $item),
+            $response,
+        );
+    }
+
+    /**
+     * Scarica il PDF di un documento emesso. Endpoint pubblico: non richiede autenticazione.
+     *
+     * @param string $uuid il documento UUID (RFC 4122)
+     *
+     * @throws \InvalidArgumentException se l'UUID è malformato
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return string il contenuto binario del PDF
+     */
+    public static function downloadPdf(string $uuid): string
+    {
+        UuidValidator::assertValid($uuid, 'uuid');
+
+        $result = self::client()->requestRaw('GET', self::PATH . '/' . rawurlencode($uuid) . '/pdf');
+
+        return $result['body'];
+    }
+
+    /**
+     * Recupera l'elenco dei documenti emessi da un PEM. Richiede mTLS.
+     *
+     * @param string $serialNumber numero seriale del PEM
+     * @param int $page numero di pagina (default 1)
+     * @param int $size dimensione della pagina (default 30)
+     * @param ReceiptStatus $status filtro per stato (default Sent)
+     * @param string $order ordinamento per document_number, "asc" o "desc" (default "desc")
+     * @param ?string $documentNumber filtro per numero fiscale esatto
+     * @param ?string $documentDatetimeBefore filtro: emessi entro questa data/ora (inclusa)
+     * @param ?string $documentDatetimeStrictlyBefore filtro: emessi prima di questa data/ora (esclusa)
+     * @param ?string $documentDatetimeAfter filtro: emessi da questa data/ora (inclusa)
+     * @param ?string $documentDatetimeStrictlyAfter filtro: emessi dopo questa data/ora (esclusa)
+     * @param ?ReceiptType $type filtro per tipo di documento
+     *
+     * @throws \InvalidArgumentException se serialNumber è vuoto o order non è "asc"/"desc"
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return PaginatedResponseReceiptOutput la pagina di risultati
+     */
+    public static function listForPem(
+        string $serialNumber,
+        int $page = 1,
+        int $size = 30,
+        ReceiptStatus $status = ReceiptStatus::Sent,
+        string $order = 'desc',
+        ?string $documentNumber = null,
+        ?string $documentDatetimeBefore = null,
+        ?string $documentDatetimeStrictlyBefore = null,
+        ?string $documentDatetimeAfter = null,
+        ?string $documentDatetimeStrictlyAfter = null,
+        ?ReceiptType $type = null,
+    ): PaginatedResponseReceiptOutput {
+        if ($serialNumber === '') {
+            throw new \InvalidArgumentException('serial_number: value cannot be empty');
+        }
+        if (!in_array($order, ['asc', 'desc'], true)) {
+            throw new \InvalidArgumentException("order: must be 'asc' or 'desc', got '{$order}'");
+        }
+
+        $query = [
+            'page' => $page,
+            'size' => $size,
+            'status' => $status->value,
+            'order' => ['document_number' => $order],
+        ];
+        if ($documentNumber !== null) {
+            $query['document_number'] = $documentNumber;
+        }
+
+        $documentDatetime = array_filter([
+            'before' => $documentDatetimeBefore,
+            'strictly_before' => $documentDatetimeStrictlyBefore,
+            'after' => $documentDatetimeAfter,
+            'strictly_after' => $documentDatetimeStrictlyAfter,
+        ], static fn (?string $value): bool => $value !== null);
+        if ($documentDatetime !== []) {
+            $query['document_datetime'] = $documentDatetime;
+        }
+
+        if ($type !== null) {
+            $query['type'] = $type->value;
+        }
+
+        $path = sprintf(self::RECEIPTS_FOR_PEM_PATH_FORMAT, rawurlencode($serialNumber)) . '?' . http_build_query($query);
+        $response = self::client()->request('GET', $path);
+
+        return PaginatedResponseReceiptOutput::fromArray($response);
     }
 }

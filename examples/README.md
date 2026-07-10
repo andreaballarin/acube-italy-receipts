@@ -103,6 +103,32 @@ All steps completed successfully!
 
 ---
 
+### 4. `complete-supplier-onboarding.php`
+Flow di onboarding completo: supplier login → merchant → PEM → attivazione → cash register → scontrino.
+
+**Prerequisiti:**
+- Credenziali Supplier (env var `ACUBE_EMAIL` + `ACUBE_PASSWORD`)
+
+**Utilizzo:**
+```bash
+export ACUBE_EMAIL="supplier@example.com"
+export ACUBE_PASSWORD="secret"
+php examples/complete-supplier-onboarding.php
+```
+
+**Cosa fa:**
+- ✅ Login come Supplier
+- ✅ Crea un merchant (`Merchant::create()`)
+- ✅ Crea un PEM (`Pem::create()`)
+- ✅ Login come Merchant
+- ✅ Attiva il PEM (`Pem::activate()`)
+- ✅ Crea un cash register e salva certificato mTLS + chiave privata su disco (`CashRegister::create()`)
+- ✅ Emette, recupera (summary + dettaglio fiscale) e annulla uno scontrino
+
+Usa questo esempio come punto di partenza se non hai ancora un merchant/PEM/cash register attivi.
+
+---
+
 ## 🔧 Setup rapido
 
 ### Step 1: Clone e installa dipendenze

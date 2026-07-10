@@ -53,8 +53,8 @@ final class ReceiptItem extends Model
         // Validazioni formato importi e quantità
         DecimalAmount::assertValid($quantity, 'quantity', minDecimals: 2, maxDecimals: 2);
         DecimalAmount::assertValid($unitPrice, 'unit_price', minDecimals: 2, maxDecimals: 8);
-        DecimalAmount::assertValid($discount, 'discount', minDecimals: 1, maxDecimals: 8, allowNegative: false);
-        DecimalAmount::assertValid($surcharge, 'surcharge', minDecimals: 1, maxDecimals: 8, allowNegative: false);
+        DecimalAmount::assertValid($discount, 'discount', minDecimals: 0, maxDecimals: 8, allowNegative: false);
+        DecimalAmount::assertValid($surcharge, 'surcharge', minDecimals: 0, maxDecimals: 8, allowNegative: false);
 
         // Validazione description
         $descriptionLen = strlen($description);

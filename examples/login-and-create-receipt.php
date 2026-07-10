@@ -3,13 +3,19 @@
 declare(strict_types=1);
 
 /**
- * Esempio completo: Login + Creazione di uno scontrino.
+ * Esempio: Login + Creazione di uno scontrino.
  *
  * Dimostra il flusso end-to-end:
  * 1. Autentica l'utente presso Acube (email + password) → ottiene JWT
  * 2. Crea un Client con il token JWT
  * 3. Emette uno scontrino
  * 4. Recupera e annulla lo scontrino
+ *
+ * **Nota**: questo esempio presuppone che merchant, PEM e cash register esistano
+ * già (i certificati mTLS in certs/device.pem e certs/device.key sono già stati
+ * emessi). Per il flusso di onboarding completo (creazione merchant → PEM →
+ * attivazione → cash register → primo scontrino), vedi
+ * `examples/complete-supplier-onboarding.php`.
  */
 
 require __DIR__ . '/../vendor/autoload.php';

@@ -34,9 +34,15 @@ Questa è un'implementazione **completa e production-ready** dell'SDK PHP 8.3+ p
 
 | Componente         | Descrizione                                               |
 | ------------------ | --------------------------------------------------------- |
+| `Address.php`      | Value object indirizzo, condiviso da Merchant e PEM       |
+| `MerchantDraft.php`| Payload creazione merchant (MerchantInput)                |
+| `Merchant.php`     | Merchant registrato (MerchantOutput), `create()`          |
+| `Pem.php`          | PEM: `create()`, `get()`, `activate()`                     |
+| `CashRegister.php` | Cash register: `create()`, rilascia mTLS cert/key          |
 | `Receipt.php`      | Documento emesso (ReceiptOutput), UUID validato           |
 | `ReceiptDraft.php` | Payload creazione (ReceiptInput), validazione costruttore |
 | `ReceiptItem.php`  | Riga dettaglio, DecimalAmount validato                    |
+| `ReceiptDetails.php` | Dettaglio fiscale completo (righe + totali), `get()`    |
 | Enums              | `ReceiptType`, `ReceiptStatus`, `ReceiptItemType`         |
 
 ### Testing
@@ -83,24 +89,38 @@ src/
 │  ├─ AcubeServiceUnavailableException.php 503
 │  └─ ... (altri)
 ├─ ValueObjects/
-│  └─ ProblemDetails.php ................ RFC 7807
+│  ├─ ProblemDetails.php ................ RFC 7807
+│  └─ Address.php ....................... Indirizzo (merchant/PEM)
 └─ Resources/
+   ├─ Merchant.php / MerchantDraft.php
+   ├─ Pem.php
+   ├─ CashRegister.php
    ├─ Receipt.php
    ├─ ReceiptDraft.php
    ├─ ReceiptItem.php
+   ├─ ReceiptDetails.php
    └─ Enums/
       ├─ ReceiptType.php
       ├─ ReceiptStatus.php
       └─ ReceiptItemType.php
 
 tests/
+├─ ClientTest.php
 ├─ AuthenticationServiceTest.php
+├─ ValueObjects/
+│  └─ AddressTest.php
+├─ Resources/
+│  ├─ MerchantTest.php
+│  ├─ PemTest.php
+│  ├─ CashRegisterTest.php
+│  └─ ReceiptDetailsTest.php
 └─ Support/
    └─ FakePsr18Client.php
 
 examples/
 ├─ create-receipt.php
-└─ login-and-create-receipt.php
+├─ login-and-create-receipt.php
+└─ complete-supplier-onboarding.php
 
 README.md, phpunit.xml.dist, composer.json
 ```
@@ -191,7 +211,7 @@ Acube **non** offre idempotency key server-side. La guardia `IdempotencyGuard` p
 ### Future Endpoints
 
 - `list()`: documentato come futuro `\Generator`, non array (memory safe)
-- `return()`, `pdf()`, cash-register management: architettura pronta, da implementare
+- `return()`, `pdf()`: architettura pronta, da implementare
 
 ---
 

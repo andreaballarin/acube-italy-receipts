@@ -79,6 +79,72 @@ $fetched = Receipt::get($receipt->uuid);
 $voided = $fetched->void('Customer returned');
 ```
 
+## Onboarding: Merchant → PEM → Cash Register
+
+Prima di poter emettere scontrini serve completare l'onboarding: creare un merchant, creare e attivare un PEM, poi creare il cash register che rilascia il certificato mTLS. Vedi [`examples/complete-supplier-onboarding.php`](examples/complete-supplier-onboarding.php) per il flusso completo.
+
+**Importante**: `Merchant`/`Pem::create()`/`Pem::get()`/`Pem::activate()`/`CashRegister::create()` usano la porta standard (nessun mTLS) — solo gli endpoint `/mf1/receipts*` (`Receipt`, `ReceiptDetails`) richiedono mTLS e vengono chiamati automaticamente sulla porta `444` quando il `Client` ha `mtlsCertPath` configurato. Usa quindi **Client separati**: uno senza mTLS per l'onboarding, uno con mTLS per gli scontrini. Poiché `ApiResource::setClient()` condivide un unico slot statico tra tutte le resource, richiama `setClient()` ogni volta che cambi Client.
+
+### 1. Crea un merchant
+
+```php
+use AndreaBallarin\ACubeItalyReceipts\Resources\{Merchant, MerchantDraft};
+use AndreaBallarin\ACubeItalyReceipts\ValueObjects\Address;
+
+Merchant::setClient($supplierClient); // Client con il token del Supplier, senza mTLS
+
+$merchant = Merchant::create(new MerchantDraft(
+    vatNumber: '12345678901',
+    address: new Address(
+        streetAddress: 'street name',
+        streetNumber: 'xx',
+        zipCode: '00000',
+        city: 'City',
+        province: 'XX',
+    ),
+    businessName: 'business name',
+    email: 'merchant@example.com',
+    password: 'MerchantP4$$w0rd',
+));
+```
+
+### 2. Crea e attiva un PEM
+
+```php
+use AndreaBallarin\ACubeItalyReceipts\Resources\Pem;
+
+$pem = Pem::create($merchant->uuid); // ancora col client Supplier
+
+Pem::setClient($merchantClient); // Client col token del Merchant, senza mTLS
+Pem::activate($pem->serialNumber, $pem->registrationKey);
+```
+
+### 3. Crea il cash register (rilascia il certificato mTLS)
+
+```php
+use AndreaBallarin\ACubeItalyReceipts\Resources\CashRegister;
+
+CashRegister::setClient($merchantClient);
+
+$cashRegister = CashRegister::create($pem->serialNumber, 'Cash register first floor');
+
+// mtlsCertificate e privateKey sono già "unescaped" (newline reali), pronti per il disco
+file_put_contents('/var/certs/pems/A2F4-000001/cr-cert.pem', $cashRegister->mtlsCertificate);
+file_put_contents('/var/certs/pems/A2F4-000001/cr-key.pem', $cashRegister->privateKey);
+```
+
+### 4. Recupera il dettaglio fiscale completo di uno scontrino
+
+```php
+use AndreaBallarin\ACubeItalyReceipts\Resources\ReceiptDetails;
+
+$details = ReceiptDetails::get($receipt->uuid); // richiede lo stesso Client mTLS di Receipt
+echo "Imponibile: {$details->totalTaxableAmount}, IVA: {$details->totalVatAmount}";
+foreach ($details->items as $item) {
+    echo "{$item->description}: {$item->unitPrice}\n";
+}
+```
+
 ## Login & Autenticazione
 
 L'SDK include `AuthenticationService` per gestire il login presso Acube:
@@ -203,10 +269,18 @@ src/
     AcubeAuthenticationException.php    # 401
     AcubeValidationException.php        # 422
     ... (e altre per 403, 404, 409, 500, 503)
+  ValueObjects/
+    ProblemDetails.php          # RFC 7807
+    Address.php                 # Indirizzo (merchant/PEM)
   Resources/
+    Merchant.php                # Merchant registrato (MerchantOutput)
+    MerchantDraft.php           # Payload di creazione (MerchantInput)
+    Pem.php                     # PEM: create/get/activate
+    CashRegister.php            # Cash register: create (rilascia mTLS)
     Receipt.php                 # Documento emesso (ReceiptOutput)
     ReceiptDraft.php            # Payload di creazione (ReceiptInput)
     ReceiptItem.php             # Riga di dettaglio
+    ReceiptDetails.php          # Dettaglio fiscale completo (righe + totali)
     Enums/
       ReceiptType.php
       ReceiptStatus.php
