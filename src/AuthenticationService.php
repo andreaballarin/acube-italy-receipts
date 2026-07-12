@@ -9,7 +9,9 @@ use AndreaBallarin\ACubeItalyReceipts\Exceptions\{
     AcubeException,
     AcubeTransportException,
 };
+use AndreaBallarin\ACubeItalyReceipts\Internal\JwtDecoder;
 use AndreaBallarin\ACubeItalyReceipts\ValueObjects\ProblemDetails;
+use Psr\SimpleCache\CacheInterface;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Psr7\HttpFactory;
 use Psr\Http\Client\ClientExceptionInterface;
@@ -25,7 +27,7 @@ use Psr\Log\NullLogger;
  *
  * L'endpoint di login non richiede mTLS, a differenza degli endpoint eReceipts.
  *
- * Utilizzo:
+ * **Utilizzo base (login fresco, sempre rete):**
  * ```php
  * $auth = new AuthenticationService(environment: Environment::Sandbox);
  * $token = $auth->login(email: 'user@example.com', password: 'secret');
@@ -36,6 +38,27 @@ use Psr\Log\NullLogger;
  *     mtlsCertPath: '/path/to/cert.pem',
  *     mtlsKeyPath: '/path/to/key.pem',
  * );
+ * ```
+ *
+ * **Utilizzo con cache TTL-aware (riusa il token finché valido):**
+ * ```php
+ * use Symfony\Component\Cache\Psr16Cache; // o qualsiasi Psr\SimpleCache\CacheInterface
+ * use Symfony\Component\Cache\Adapter\ArrayAdapter;
+ *
+ * $cache = new Psr16Cache(new ArrayAdapter());
+ *
+ * $auth = new AuthenticationService(
+ *     environment: Environment::Sandbox,
+ *     cache: $cache,
+ *     cacheLeewaySeconds: 30, // margine di sicurezza (default)
+ * );
+ *
+ * // Prima chiamata: fetcha da rete, cachea il token
+ * $token1 = $auth->loginCached(email: 'user@example.com', password: 'secret');
+ *
+ * // Successive chiamate entro la scadenza: ritorna il token cachato (nessuna rete)
+ * $token2 = $auth->loginCached(email: 'user@example.com', password: 'secret');
+ * assert($token1 === $token2);
  * ```
  */
 final readonly class AuthenticationService
@@ -48,6 +71,8 @@ final readonly class AuthenticationService
     private RequestFactoryInterface $requestFactory;
     private StreamFactoryInterface $streamFactory;
     private LoggerInterface $logger;
+    private ?CacheInterface $cache;
+    private int $cacheLeewaySeconds;
 
     /**
      * @param Environment $environment ambiente (Sandbox o Production)
@@ -56,6 +81,8 @@ final readonly class AuthenticationService
      * @param ?StreamFactoryInterface $streamFactory factory PSR-17; se null usa Guzzle di default
      * @param float $timeout timeout in secondi per le richieste HTTP (default 30.0)
      * @param ?LoggerInterface $logger logger PSR-3; se null usa NullLogger (silent)
+     * @param ?CacheInterface $cache cache PSR-16 per il caching TTL-aware del JWT; se null nessun caching
+     * @param int $cacheLeewaySeconds margine di sicurezza (in secondi) sottratto alla scadenza per evitare token quasi-scaduti (default 30)
      */
     public function __construct(
         private Environment $environment = Environment::Sandbox,
@@ -64,6 +91,8 @@ final readonly class AuthenticationService
         ?StreamFactoryInterface $streamFactory = null,
         private float $timeout = 30.0,
         ?LoggerInterface $logger = null,
+        ?CacheInterface $cache = null,
+        int $cacheLeewaySeconds = 30,
     ) {
         $this->baseUri = match ($this->environment) {
             Environment::Sandbox => self::SANDBOX_BASE_URI,
@@ -74,6 +103,8 @@ final readonly class AuthenticationService
         $this->requestFactory = $requestFactory ?? new HttpFactory();
         $this->streamFactory = $streamFactory ?? new HttpFactory();
         $this->logger = $logger ?? new NullLogger();
+        $this->cache = $cache;
+        $this->cacheLeewaySeconds = $cacheLeewaySeconds;
     }
 
     /**
@@ -150,6 +181,56 @@ final readonly class AuthenticationService
         $this->logger->info('Acube login successful', ['email' => $email]);
 
         return (string) $token;
+    }
+
+    /**
+     * Autentica un utente presso Acube con caching TTL-aware del JWT.
+     *
+     * Riusa il token cachato se presente e ancora valido (considerando il leeway),
+     * altrimenti fetcha un token fresco e lo cachea fino alla scadenza.
+     *
+     * Se `$cache` non è stato iniettato nel costruttore, il comportamento è identico
+     * a `login()` (sempre rete, nessun caching).
+     *
+     * @param string $email indirizzo email dell'utente
+     * @param string $password password dell'utente
+     *
+     * @throws \InvalidArgumentException se email o password sono vuote
+     * @throws AcubeAuthenticationException se le credenziali sono invalide (401)
+     * @throws AcubeException se la risposta è un errore API
+     * @throws AcubeTransportException se la rete fallisce
+     *
+     * @return string il token JWT Bearer (cachato o fresco)
+     */
+    public function loginCached(string $email, string $password): string
+    {
+        // Se non c'è cache, comportati come login() (nessun caching)
+        if ($this->cache === null) {
+            return $this->login($email, $password);
+        }
+
+        // Calcola la chiave di cache (hash per non esporre l'email in chiaro)
+        $cacheKey = 'acube_jwt_' . hash('sha256', $this->environment->name . '|' . $email);
+
+        // Prova a recuperare il token cachato
+        $cachedToken = $this->cache->get($cacheKey);
+        if ($cachedToken !== null) {
+            return $cachedToken;
+        }
+
+        // Token non in cache (o scaduto): fetcha fresco
+        $token = $this->login($email, $password);
+
+        // Decodifica la scadenza e cachea il token fino a quel momento
+        $expiration = JwtDecoder::decodeExpiration($token);
+        if ($expiration !== null) {
+            $ttl = $expiration - time() - $this->cacheLeewaySeconds;
+            if ($ttl > 0) {
+                $this->cache->set($cacheKey, $token, $ttl);
+            }
+        }
+
+        return $token;
     }
 
     /**

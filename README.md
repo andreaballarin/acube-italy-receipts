@@ -168,6 +168,39 @@ try {
 - Ritorna direttamente il JWT Bearer token
 - Il token è necessario per creare il `Client` che accede agli scontrini
 
+### Caching del JWT (TTL-aware)
+
+Per i flussi sincroni in cassa, ogni login fresco aggiunge una round-trip di rete. Se emetti più scontrini rapidamente, il caching del JWT riusa il token finché è valido, riloggando solo quando sta per scadere:
+
+```php
+use Psr\SimpleCache\CacheInterface;
+use Symfony\Component\Cache\Psr16Cache;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+
+// Qualsiasi implementazione PSR-16 va bene (Redis, Memcached, ArrayAdapter, ecc.)
+$cache = new Psr16Cache(new ArrayAdapter());
+
+$auth = new AuthenticationService(
+    environment: Environment::Sandbox,
+    cache: $cache,
+    cacheLeewaySeconds: 30, // margine di sicurezza (default)
+);
+
+// Prima chiamata: fetcha da rete, cachea il token per la durata della sua validità
+$token1 = $auth->loginCached(email: 'user@example.com', password: 'secret');
+
+// Successive chiamate entro la scadenza: ritorna il token cachato (nessuna rete)
+$token2 = $auth->loginCached(email: 'user@example.com', password: 'secret');
+assert($token1 === $token2);
+```
+
+**Dettagli**:
+
+- `loginCached()` decodifica il claim `exp` dal JWT e cachea il token fino a quel momento, sottraendo un margine di sicurezza (`cacheLeewaySeconds`, default 30 secondi) per evitare token quasi-scaduti.
+- Se non inietti `$cache`, il comportamento è identico a `login()` (sempre rete, nessun caching).
+- La chiave di cache è un hash SHA-256 dell'email e dell'ambiente, quindi non espone l'email in chiaro nel backend di cache.
+- Email diverse usano chiavi di cache diverse.
+
 ## Features
 
 ### Punto 1: Dependency Injection
@@ -246,6 +279,54 @@ $receipt = Receipt::create(
 
 **Nota**: Questa guardia protegge solo dentro lo stesso processo. Acube non offre idempotency key server-side, quindi un timeout di rete potrebbe causare duplicati.
 
+### Pattern consigliato per retry sicuri
+
+Dopo un fallimento incerto (es. timeout di rete), prima di rifare il POST `Receipt::create()` verifica che lo scontrino non sia già stato emesso. Usa `Receipt::listForPem()` per controllare gli scontrini recenti:
+
+```php
+use AndreaBallarin\ACubeItalyReceipts\Resources\Receipt;
+
+$pemSerialNumber = 'A2F4-000001';
+$draft = new ReceiptDraft(items: [...], ...);
+
+try {
+    $receipt = Receipt::create($draft);
+    echo "Created: {$receipt->uuid}";
+} catch (\Exception $e) {
+    // Timeout/errore incerto — verifica se esiste già uno scontrino recente
+    if ($e->getMessage() === 'timeout' || $e->getMessage() === 'connection refused') {
+        $now = new \DateTime('now', new \DateTimeZone('UTC'));
+        $twoMinutesAgo = (clone $now)->modify('-2 minutes')->format(\DateTimeInterface::ATOM);
+
+        $recentReceipts = Receipt::listForPem(
+            serialNumber: $pemSerialNumber,
+            documentDatetimeAfter: $twoMinutesAgo,
+            size: 100,
+        );
+
+        // Cerca uno scontrino con lo stesso importo totale (indicatore di duplicato)
+        $totalAmount = $draft->cashPaymentAmount;
+        foreach ($recentReceipts->data as $existing) {
+            if ($existing->totalAmount === $totalAmount) {
+                echo "Scontrino già emesso: {$existing->uuid}";
+                return;
+            }
+        }
+
+        // Non trovato → il primo tentativo è fallito prima di emettere. Riprova.
+        $receipt = Receipt::create($draft);
+    } else {
+        throw;
+    }
+}
+```
+
+**Dettagli**:
+
+- Filtra per `documentDatetimeAfter` (ultimi 2 minuti) per ridurre la ricerca.
+- Confronta `totalAmount` per verificare che sia lo stesso scontrino (non garantisce la certezza al 100%, ma è un buon indicatore).
+- Questa strategia è best-effort: se l'API ha emesso lo scontrino ma il timeout è avvenuto dopo, e l'importo coincide, evita il duplicato.
+
 ## Test
 
 ```bash
@@ -264,6 +345,7 @@ src/
     DecimalAmount.php           # Validazione importi
     UuidValidator.php           # Validazione UUID RFC 4122
     IdempotencyGuard.php        # Guardia client-side idempotenza
+    JwtDecoder.php              # Decodifica exp da JWT (per TTL caching)
   Exceptions/
     AcubeException.php          # Base astratta
     AcubeAuthenticationException.php    # 401
