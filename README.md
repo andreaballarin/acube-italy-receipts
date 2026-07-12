@@ -116,7 +116,7 @@ use AndreaBallarin\ACubeItalyReceipts\Resources\Pem;
 $pem = Pem::create($merchant->uuid); // ancora col client Supplier
 
 Pem::setClient($merchantClient); // Client col token del Merchant, senza mTLS
-Pem::activate($pem->serialNumber, $pem->registrationKey);
+Pem::activate($pem->serialNumber, $pem->registrationKey); // non ritorna nulla
 ```
 
 ### 3. Crea il cash register (rilascia il certificato mTLS)
@@ -135,10 +135,12 @@ file_put_contents('/var/certs/pems/A2F4-000001/cr-key.pem', $cashRegister->priva
 
 ### 4. Recupera il dettaglio fiscale completo di uno scontrino
 
+**Nota: richiede lo stesso `Client` con mTLS**
+
 ```php
 use AndreaBallarin\ACubeItalyReceipts\Resources\ReceiptDetails;
 
-$details = ReceiptDetails::get($receipt->uuid); // richiede lo stesso Client mTLS di Receipt
+$details = ReceiptDetails::get($receipt->uuid);
 echo "Imponibile: {$details->totalTaxableAmount}, IVA: {$details->totalVatAmount}";
 foreach ($details->items as $item) {
     echo "{$item->description}: {$item->unitPrice}\n";
@@ -281,7 +283,7 @@ $receipt = Receipt::create(
 
 ### Pattern consigliato per retry sicuri
 
-Dopo un fallimento incerto (es. timeout di rete), prima di rifare il POST `Receipt::create()` verifica che lo scontrino non sia già stato emesso. Usa `Receipt::listForPem()` per controllare gli scontrini recenti:
+Dopo un fallimento incerto (es. timeout di rete), verifica che lo scontrino non sia già stato emesso prima di riprare:
 
 ```php
 use AndreaBallarin\ACubeItalyReceipts\Resources\Receipt;
@@ -291,41 +293,32 @@ $draft = new ReceiptDraft(items: [...], ...);
 
 try {
     $receipt = Receipt::create($draft);
-    echo "Created: {$receipt->uuid}";
 } catch (\Exception $e) {
-    // Timeout/errore incerto — verifica se esiste già uno scontrino recente
-    if ($e->getMessage() === 'timeout' || $e->getMessage() === 'connection refused') {
-        $now = new \DateTime('now', new \DateTimeZone('UTC'));
-        $twoMinutesAgo = (clone $now)->modify('-2 minutes')->format(\DateTimeInterface::ATOM);
-
-        $recentReceipts = Receipt::listForPem(
-            serialNumber: $pemSerialNumber,
-            documentDatetimeAfter: $twoMinutesAgo,
-            size: 100,
-        );
-
-        // Cerca uno scontrino con lo stesso importo totale (indicatore di duplicato)
-        $totalAmount = $draft->cashPaymentAmount;
-        foreach ($recentReceipts->data as $existing) {
-            if ($existing->totalAmount === $totalAmount) {
-                echo "Scontrino già emesso: {$existing->uuid}";
-                return;
-            }
-        }
-
-        // Non trovato → il primo tentativo è fallito prima di emettere. Riprova.
-        $receipt = Receipt::create($draft);
-    } else {
+    if (!isUncertainError($e)) {
         throw;
     }
+
+    // Verifica se lo scontrino è già stato emesso (ultimi 2 minuti)
+    $now = new \DateTime('now', new \DateTimeZone('UTC'));
+    $twoMinutesAgo = (clone $now)->modify('-2 minutes')->format(\DateTimeInterface::ATOM);
+
+    $recentReceipts = Receipt::listForPem(
+        serialNumber: $pemSerialNumber,
+        documentDatetimeAfter: $twoMinutesAgo,
+        size: 100,
+    );
+
+    // Cerca uno scontrino con lo stesso importo totale
+    foreach ($recentReceipts->data as $existing) {
+        if ($existing->totalAmount === $draft->cashPaymentAmount) {
+            return $existing; // Già emesso
+        }
+    }
+
+    // Non trovato → riprova
+    return Receipt::create($draft);
 }
 ```
-
-**Dettagli**:
-
-- Filtra per `documentDatetimeAfter` (ultimi 2 minuti) per ridurre la ricerca.
-- Confronta `totalAmount` per verificare che sia lo stesso scontrino (non garantisce la certezza al 100%, ma è un buon indicatore).
-- Questa strategia è best-effort: se l'API ha emesso lo scontrino ma il timeout è avvenuto dopo, e l'importo coincide, evita il duplicato.
 
 ## Test
 

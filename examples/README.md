@@ -2,46 +2,7 @@
 
 ## 📌 File di esempio disponibili
 
-### 1. `test-login.php` (nella root)
-Test semplice del login Acube con validazione locale.
-
-**Utilizzo:**
-```bash
-ACUBE_EMAIL=user@example.com ACUBE_PASSWORD=secret php test-login.php
-```
-
-**Cosa fa:**
-- ✅ Test validation locale (email vuota, email malformata, password vuota)
-- ✅ Login reale contro Acube Sandbox
-- ✅ Salva il token in `.token` per utilizzi futuri
-- ✅ Mostra i prossimi step
-
-**Output esempio:**
-```
-═════════════════════════════════════════════════════════════
-  Acube eReceipts SDK — Login Test
-═════════════════════════════════════════════════════════════
-
-📋 Test 1: Validation — email vuota
-  ✅ PASS: email must be a valid email address
-
-📋 Test 2: Validation — password vuota
-  ✅ PASS: password cannot be empty
-
-...
-
-✅ Login successful!
-📊 Token Details:
-  Length: 456 characters
-  Prefix: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-  Type: JWT Bearer
-
-💾 Token salvato in: .token
-```
-
----
-
-### 2. `create-receipt.php`
+### 1. `create-receipt.php`
 Crea uno scontrino con token già disponibile (da env var `ACUBE_TOKEN`).
 
 **Prerequisiti:**
@@ -103,7 +64,7 @@ All steps completed successfully!
 
 ---
 
-### 4. `complete-supplier-onboarding.php`
+### 3. `complete-supplier-onboarding.php`
 Flow di onboarding completo: supplier login → merchant → PEM → attivazione → cash register → scontrino.
 
 **Prerequisiti:**
@@ -143,18 +104,13 @@ cp .env.example .env
 # Modifica .env con le tue credenziali Acube
 ```
 
-### Step 3: Test del login
+### Step 3: Login e crea uno scontrino
 ```bash
-php test-login.php
-```
-
-### Step 4: Se il login funziona
-```php
-# Il token è salvato in .token
-export ACUBE_TOKEN=$(cat .token)
-
-# Adesso puoi creare uno scontrino
-php examples/create-receipt.php
+export ACUBE_EMAIL="user@example.com"
+export ACUBE_PASSWORD="secret"
+export ACUBE_CERT_PATH="/path/to/cert.pem"
+export ACUBE_KEY_PATH="/path/to/key.pem"
+php examples/login-and-create-receipt.php
 ```
 
 ---
@@ -171,8 +127,8 @@ Non servono per:
 ### Token JWT
 Il token JWT:
 - Scade dopo ~1 ora (refresh-token non incluso in questo SDK)
-- È salvato in `.token` da `test-login.php` (aggiungilo a `.gitignore`)
 - Può essere usato per più richieste HTTP
+- Usa `AuthenticationService::loginCached()` per il caching (vedi README.md)
 
 ### Logging
 Tutti gli example usano un semplice logger che stampa a stderr.
@@ -191,9 +147,9 @@ $client = new Client(
 
 ### "ACUBE_TOKEN env var not set"
 ```bash
-export ACUBE_TOKEN="your-jwt-token"
-# oppure
-php test-login.php  # per generare un token nuovo
+export ACUBE_EMAIL="user@example.com"
+export ACUBE_PASSWORD="secret"
+php examples/login-and-create-receipt.php
 ```
 
 ### "Login failed: Invalid email or password"
