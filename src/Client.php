@@ -16,6 +16,7 @@ use AndreaBallarin\ACubeItalyReceipts\Exceptions\{
     AcubeTransportException,
     AcubeValidationException,
 };
+use AndreaBallarin\ACubeItalyReceipts\Internal\CallDumper;
 use AndreaBallarin\ACubeItalyReceipts\ValueObjects\ProblemDetails;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Psr7\HttpFactory;
@@ -85,6 +86,7 @@ final readonly class Client
     private RequestFactoryInterface $requestFactory;
     private StreamFactoryInterface $streamFactory;
     private LoggerInterface $logger;
+    private ?CallDumper $callDumper;
 
     /**
      * @param string $bearerToken token JWT per l'autenticazione Bearer
@@ -97,6 +99,12 @@ final readonly class Client
      * @param ?StreamFactoryInterface $streamFactory factory PSR-17; se null usa Guzzle di default
      * @param float $timeout timeout in secondi per le richieste HTTP (default 30.0)
      * @param ?LoggerInterface $logger logger PSR-3; se null usa NullLogger (silent)
+     * @param string|object|null $callDumpStorage se impostato, salva un file JSON per ogni chiamata HTTP
+     *   (richiesta+risposta complete, per diagnosticare errori a posteriori): una stringa è trattata
+     *   come path di una cartella locale; un oggetto deve esporre `put(string $path, string $contents)`
+     *   (es. un disco Laravel `Storage::disk('tmp')`). `null` (default) disabilita la feature.
+     * @param ?string $callDumpPath sottocartella/prefisso opzionale applicato allo storage dei dump
+     *   (utile per isolare i dump in una sottocartella dedicata di un disco condiviso)
      *
      * **Nota su mTLS:** Se inietti un custom `$httpClient`, la configurazione mTLS
      * (cert/key) è a tuo carico — non verrà applicata automaticamente.
@@ -113,6 +121,8 @@ final readonly class Client
         ?StreamFactoryInterface $streamFactory = null,
         private float $timeout = 30.0,
         ?LoggerInterface $logger = null,
+        string|object|null $callDumpStorage = null,
+        ?string $callDumpPath = null,
     ) {
         $baseUri = match ($this->environment) {
             Environment::Sandbox => self::SANDBOX_BASE_URI,
@@ -130,6 +140,7 @@ final readonly class Client
         $this->requestFactory = $requestFactory ?? new HttpFactory();
         $this->streamFactory = $streamFactory ?? new HttpFactory();
         $this->logger = $logger ?? new NullLogger();
+        $this->callDumper = $callDumpStorage !== null ? new CallDumper($callDumpStorage, $callDumpPath) : null;
     }
 
     /**
@@ -168,6 +179,8 @@ final readonly class Client
      */
     public function request(string $method, string $path, ?array $jsonBody = null): array
     {
+        $startedAt = hrtime(true);
+
         // Costruisce la richiesta PSR-7
         $request = $this->requestFactory
             ->createRequest($method, $this->baseUri . $path)
@@ -175,11 +188,12 @@ final readonly class Client
             ->withHeader('Accept', 'application/json');
 
         // Aggiunge il body se presente
+        $requestBody = null;
         if ($jsonBody !== null) {
-            $body = json_encode($jsonBody, JSON_THROW_ON_ERROR);
+            $requestBody = json_encode($jsonBody, JSON_THROW_ON_ERROR);
             $request = $request
                 ->withHeader('Content-Type', 'application/json')
-                ->withBody($this->streamFactory->createStream($body));
+                ->withBody($this->streamFactory->createStream($requestBody));
 
             // Log delle richieste POST critiche (creazione documenti)
             if ($method === 'POST' && str_contains($path, 'receipts')) {
@@ -191,6 +205,8 @@ final readonly class Client
             }
         }
 
+        $requestHeaders = $request->getHeaders();
+
         // Invia la richiesta
         try {
             $response = $this->httpClient->sendRequest($request);
@@ -200,6 +216,7 @@ final readonly class Client
                 'path' => $path,
                 'error' => $e->getMessage(),
             ]);
+            $this->dumpCall($method, $path, $requestHeaders, $requestBody, $startedAt, error: $e->getMessage());
             throw new AcubeTransportException($e->getMessage(), previous: $e);
         }
 
@@ -217,8 +234,29 @@ final readonly class Client
                 'path' => $path,
                 'detail' => $decoded['detail'] ?? 'Unknown error',
             ]);
+            $this->dumpCall(
+                $method,
+                $path,
+                $requestHeaders,
+                $requestBody,
+                $startedAt,
+                status: $status,
+                responseHeaders: $response->getHeaders(),
+                responseBody: $bodyContent,
+            );
             throw $this->exceptionForStatus($status, $decoded, $response);
         }
+
+        $this->dumpCall(
+            $method,
+            $path,
+            $requestHeaders,
+            $requestBody,
+            $startedAt,
+            status: $status,
+            responseHeaders: $response->getHeaders(),
+            responseBody: $bodyContent,
+        );
 
         return $decoded;
     }
@@ -237,9 +275,13 @@ final readonly class Client
      */
     public function requestRaw(string $method, string $path): array
     {
+        $startedAt = hrtime(true);
+
         $request = $this->requestFactory
             ->createRequest($method, $this->baseUri . $path)
             ->withHeader('Authorization', 'Bearer ' . $this->bearerToken);
+
+        $requestHeaders = $request->getHeaders();
 
         try {
             $response = $this->httpClient->sendRequest($request);
@@ -249,6 +291,7 @@ final readonly class Client
                 'path' => $path,
                 'error' => $e->getMessage(),
             ]);
+            $this->dumpCall($method, $path, $requestHeaders, null, $startedAt, error: $e->getMessage());
             throw new AcubeTransportException($e->getMessage(), previous: $e);
         }
 
@@ -265,13 +308,98 @@ final readonly class Client
                 'path' => $path,
                 'detail' => $decoded['detail'] ?? 'Unknown error',
             ]);
+            $this->dumpCall(
+                $method,
+                $path,
+                $requestHeaders,
+                null,
+                $startedAt,
+                status: $status,
+                responseHeaders: $response->getHeaders(),
+                responseBody: $bodyContent,
+            );
             throw $this->exceptionForStatus($status, $decoded, $response);
         }
 
+        $contentType = $response->getHeaderLine('Content-Type');
+
+        // Successo: non scrive il body binario (PDF/ZIP) nel dump, solo contentType/lunghezza.
+        $this->dumpCall(
+            $method,
+            $path,
+            $requestHeaders,
+            null,
+            $startedAt,
+            status: $status,
+            responseHeaders: $response->getHeaders(),
+            binaryContentType: $contentType,
+            binaryBodyLength: strlen($bodyContent),
+        );
+
         return [
             'body' => $bodyContent,
-            'contentType' => $response->getHeaderLine('Content-Type'),
+            'contentType' => $contentType,
         ];
+    }
+
+    /**
+     * Costruisce e salva (se `callDumpStorage` è configurato) il dump JSON di una chiamata HTTP.
+     * Non solleva mai: un fallimento di scrittura viene solo loggato via PSR-3, senza interrompere
+     * l'operazione reale.
+     *
+     * @param array<string, array<int, string>> $requestHeaders
+     * @param ?array<string, array<int, string>> $responseHeaders
+     */
+    private function dumpCall(
+        string $method,
+        string $path,
+        array $requestHeaders,
+        ?string $requestBody,
+        int $startedAt,
+        ?int $status = null,
+        ?array $responseHeaders = null,
+        ?string $responseBody = null,
+        ?string $error = null,
+        ?string $binaryContentType = null,
+        ?int $binaryBodyLength = null,
+    ): void {
+        if ($this->callDumper === null) {
+            return;
+        }
+
+        $response = null;
+        if ($status !== null) {
+            $response = [
+                'status' => $status,
+                'headers' => CallDumper::redactHeaders($responseHeaders ?? []),
+            ];
+
+            if ($binaryContentType !== null) {
+                $response['contentType'] = $binaryContentType;
+                $response['bodyLength'] = $binaryBodyLength;
+            } else {
+                $response['body'] = $responseBody;
+            }
+        }
+
+        $record = [
+            'timestamp' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(\DateTimeInterface::ATOM),
+            'durationMs' => round((hrtime(true) - $startedAt) / 1_000_000, 2),
+            'request' => [
+                'method' => $method,
+                'url' => $this->baseUri . $path,
+                'headers' => CallDumper::redactHeaders($requestHeaders),
+                'body' => CallDumper::redactBodyJson($requestBody),
+            ],
+            'response' => $response,
+            'error' => $error,
+        ];
+
+        try {
+            $this->callDumper->dump($method, $path, $record);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Failed to persist Acube call dump', ['error' => $e->getMessage()]);
+        }
     }
 
     /**

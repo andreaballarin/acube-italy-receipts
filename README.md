@@ -246,6 +246,34 @@ $client = new Client(
 );
 ```
 
+### Punto 5: Dump delle chiamate HTTP
+
+Per diagnosticare a posteriori un'emissione fallita (o qualunque altra chiamata), il `Client` può salvare un file JSON per ogni chiamata HTTP (richiesta + risposta complete). `callDumpStorage` accetta sia una cartella locale sia uno storage esterno (es. un disco Laravel):
+
+```php
+// Cartella locale
+$client = new Client(
+    bearerToken: $token,
+    callDumpStorage: __DIR__ . '/var/acube-calls', // opzionale
+);
+
+// Oppure un disco Laravel (o qualunque oggetto con put(string $path, string $contents)),
+// con sottocartella dedicata dentro quel disco
+$client = new Client(
+    bearerToken: $token,
+    callDumpStorage: \Illuminate\Support\Facades\Storage::disk('tmp'),
+    callDumpPath: 'acube-calls', // opzionale: isola i dump in una sottocartella del disco
+);
+```
+
+**Dettagli**:
+
+- Un file JSON per chiamata (timestamp, durata, richiesta e risposta complete, o l'errore in caso di fallimento di trasporto).
+- `Authorization`, `password` e `registration_key` sono **sempre redatti** prima della scrittura — nessun segreto finisce su disco in chiaro.
+- I fallimenti di scrittura del dump non bloccano mai la chiamata reale (vengono solo loggati via PSR-3 se un logger è iniettato).
+- **Nessuna pulizia automatica**: la cartella/disco cresce indefinitamente. La retention (cron, logrotate, lifecycle policy su S3, ecc.) è responsabilità dell'applicazione host.
+- Nessuna dipendenza da `illuminate/filesystem` aggiunta: la compatibilità con `Storage::disk()` è puro duck-typing sul metodo `put()`.
+
 ## Gestione Errori
 
 ```php
@@ -330,7 +358,7 @@ composer test
 
 ```
 src/
-  Client.php                    # Transport PSR-18, logging PSR-3
+  Client.php                    # Transport PSR-18, logging PSR-3, dump chiamate opzionale
   Environment.php               # Enum Sandbox|Production
   Model.php                     # Base per i dati
   ApiResource.php               # Base per le risorse (setClient/client)
@@ -339,6 +367,8 @@ src/
     UuidValidator.php           # Validazione UUID RFC 4122
     IdempotencyGuard.php        # Guardia client-side idempotenza
     JwtDecoder.php              # Decodifica exp da JWT (per TTL caching)
+    CallDumper.php              # Dump JSON delle chiamate HTTP (debug), redazione segreti
+    LocalCallDumpWriter.php     # Writer su cartella locale per CallDumper
   Exceptions/
     AcubeException.php          # Base astratta
     AcubeAuthenticationException.php    # 401
