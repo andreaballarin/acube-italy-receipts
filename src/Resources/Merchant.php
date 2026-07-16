@@ -17,8 +17,8 @@ use AndreaBallarin\ACubeItalyReceipts\ValueObjects\Address;
  */
 final class Merchant extends ApiResource
 {
-    private const string PATH = '/mf2/merchants';
-    private const string GET_PATH_FORMAT = '/mf2/merchants/%s';
+    private const string PATH = '/v1/mf2/merchants';
+    private const string GET_PATH_FORMAT = '/v1/mf2/merchants/%s';
 
     /**
      * @param string $uuid identificatore univoco del merchant (RFC 4122)

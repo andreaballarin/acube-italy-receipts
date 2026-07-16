@@ -19,27 +19,27 @@ use AndreaBallarin\ACubeItalyReceipts\ValueObjects\Address;
  * `get()`, `activate()`, `list()`, `close()`, `uploadEmergencyReport()` e `downloadData()`
  * chiamano invece gli endpoint `/mf1/*` con il Merchant JWT (senza mTLS, porta standard).
  * `telemetry()`, `communicateInactivityPeriod()` e `communicateOfflinePeriod()` richiedono
- * invece mTLS (client con `mtlsCertPath` configurato, porta 444).
+ * invece mTLS (client con `mtlsCertPath` configurato, porta 443).
  * L'indirizzo fisico del PEM è ereditato dal merchant e non viene restituito qui.
  */
 final class Pem extends ApiResource
 {
-    private const string CREATE_PATH = '/mf2/pems';
-    private const string LIST_PATH = '/mf1/pems';
-    private const string GET_PATH_FORMAT = '/mf1/pems/%s';
-    private const string ACTIVATION_PATH_FORMAT = '/mf1/pems/%s/activation';
-    private const string TELEMETRY_PATH_FORMAT = '/mf1/pems/%s/telemetry';
-    private const string CLOSE_PATH_FORMAT = '/mf1/pems/%s/close';
-    private const string INACTIVITY_PERIOD_PATH_FORMAT = '/mf1/pems/%s/inactivity-period';
-    private const string OFFLINE_PERIOD_PATH_FORMAT = '/mf1/pems/%s/offline-period';
-    private const string EMERGENCY_REPORT_PATH_FORMAT = '/mf1/pems/%s/emergency-reports';
-    private const string DOWNLOAD_DATA_PATH_FORMAT = '/mf1/pems/%s/download-data';
-    private const string MF2_GET_PATH_FORMAT = '/mf2/pems/%s';
-    private const string MF2_LIST_BY_MERCHANT_PATH_FORMAT = '/mf2/merchants/%s/pems';
-    private const string MF2_CONFIGURATION_PATH_FORMAT = '/mf2/pems/%s/configuration';
-    private const string MF2_CONFIGURATION_LOGO_PATH_FORMAT = '/mf2/pems/%s/configuration/logo';
-    private const string MF2_EMERGENCY_REPORTS_PATH_FORMAT = '/mf2/pems/%s/emergency-reports';
-    private const string MF2_EMERGENCY_REPORT_PATH_FORMAT = '/mf2/pems/%s/emergency-reports/%s';
+    private const string CREATE_PATH = '/v1/mf2/pems';
+    private const string LIST_PATH = '/v1/mf1/pems';
+    private const string GET_PATH_FORMAT = '/v1/mf1/pems/%s';
+    private const string ACTIVATION_PATH_FORMAT = '/v1/mf1/pems/%s/activation';
+    private const string TELEMETRY_PATH_FORMAT = '/v1/mf1/pems/telemetry';
+    private const string CLOSE_PATH_FORMAT = '/v1/mf1/pems/%s/close';
+    private const string INACTIVITY_PERIOD_PATH_FORMAT = '/v1/mf1/pems/%s/inactivity-period';
+    private const string OFFLINE_PERIOD_PATH_FORMAT = '/v1/mf1/pems/%s/offline-period';
+    private const string EMERGENCY_REPORT_PATH_FORMAT = '/v1/mf1/pems/%s/emergency-reports';
+    private const string DOWNLOAD_DATA_PATH_FORMAT = '/v1/mf1/pems/%s/download-data';
+    private const string MF2_GET_PATH_FORMAT = '/v1/mf2/pems/%s';
+    private const string MF2_LIST_BY_MERCHANT_PATH_FORMAT = '/v1/mf2/merchants/%s/pems';
+    private const string MF2_CONFIGURATION_PATH_FORMAT = '/v1/mf2/pems/%s/configuration';
+    private const string MF2_CONFIGURATION_LOGO_PATH_FORMAT = '/v1/mf2/pems/%s/configuration/logo';
+    private const string MF2_EMERGENCY_REPORTS_PATH_FORMAT = '/v1/mf2/pems/%s/emergency-reports';
+    private const string MF2_EMERGENCY_REPORT_PATH_FORMAT = '/v1/mf2/pems/%s/emergency-reports/%s';
 
     /**
      * @param string $serialNumber identificativo del PEM (es. "A2F4-000001")
@@ -408,23 +408,16 @@ final class Pem extends ApiResource
     /**
      * Recupera lo stato di telemetria completo di un PEM. Richiede mTLS.
      *
-     * @param string $serialNumber numero seriale del PEM
-     *
-     * @throws \InvalidArgumentException se serialNumber è vuoto
      * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
      * @throws Exceptions\AcubeTransportException se la rete fallisce
      *
      * @return TelemetryOutput lo stato di telemetria
      */
-    public static function telemetry(string $serialNumber): TelemetryOutput
+    public static function telemetry(): TelemetryOutput
     {
-        if ($serialNumber === '') {
-            throw new \InvalidArgumentException('serial_number: value cannot be empty');
-        }
-
         $response = self::client()->request(
             'GET',
-            sprintf(self::TELEMETRY_PATH_FORMAT, rawurlencode($serialNumber)),
+            self::TELEMETRY_PATH_FORMAT,
         );
 
         return TelemetryOutput::fromArray($response);

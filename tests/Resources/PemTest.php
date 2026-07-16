@@ -244,10 +244,10 @@ class PemTest extends TestCase
         $fakeClient = new FakePsr18Client([$response]);
         Pem::setClient(new Client(bearerToken: 'merchant-token', httpClient: $fakeClient));
 
-        $telemetry = Pem::telemetry('A2F4-000001');
+        $telemetry = Pem::telemetry();
 
         $this->assertSame('A2F4-000001', $telemetry->pemId);
-        $this->assertStringEndsWith('/mf1/pems/A2F4-000001/telemetry', (string) $fakeClient->lastRequest?->getUri());
+        $this->assertStringEndsWith('/v1/mf1/pems/telemetry', (string) $fakeClient->lastRequest?->getUri());
     }
 
     /**

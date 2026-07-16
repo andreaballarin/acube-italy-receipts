@@ -21,14 +21,14 @@ use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\ReceiptType;
  */
 final class Receipt extends ApiResource
 {
-    private const string PATH = '/mf1/receipts';
-    private const string VOID_PATH = '/mf1/receipts/void';
-    private const string VOID_VIA_DIFFERENT_DEVICE_PATH = '/mf1/receipts/void-via-different-device';
-    private const string VOID_WITH_PROOF_PATH = '/mf1/receipts/void-with-proof';
-    private const string RETURN_PATH = '/mf1/receipts/return';
-    private const string RETURN_VIA_DIFFERENT_DEVICE_PATH = '/mf1/receipts/return-via-different-device';
-    private const string RETURN_WITH_PROOF_PATH = '/mf1/receipts/return-with-proof';
-    private const string RECEIPTS_FOR_PEM_PATH_FORMAT = '/mf1/pems/%s/receipts';
+    private const string PATH = '/v1/mf1/receipts';
+    private const string VOID_PATH = '/v1/mf1/receipts/void';
+    private const string VOID_VIA_DIFFERENT_DEVICE_PATH = '/v1/mf1/receipts/void-via-different-device';
+    private const string VOID_WITH_PROOF_PATH = '/v1/mf1/receipts/void-with-proof';
+    private const string RETURN_PATH = '/v1/mf1/receipts/return';
+    private const string RETURN_VIA_DIFFERENT_DEVICE_PATH = '/v1/mf1/receipts/return-via-different-device';
+    private const string RETURN_WITH_PROOF_PATH = '/v1/mf1/receipts/return-with-proof';
+    private const string RECEIPTS_FOR_PEM_PATH_FORMAT = '/v1/mf1/pems/%s/receipts';
 
     /**
      * @param string $uuid identificatore univoco del documento (RFC 4122)

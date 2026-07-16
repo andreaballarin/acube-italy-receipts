@@ -11,7 +11,7 @@ use AndreaBallarin\ACubeItalyReceipts\Tests\Support\FakePsr18Client;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Test per ReceiptDetails: recupero dettaglio fiscale completo, porta 444 con mTLS, mapping errori.
+ * Test per ReceiptDetails: recupero dettaglio fiscale completo, mTLS su porta 443, mapping errori.
  */
 class ReceiptDetailsTest extends TestCase
 {
@@ -76,48 +76,6 @@ class ReceiptDetailsTest extends TestCase
         $this->assertStringEndsWith('/mf1/receipts/' . self::RECEIPT_UUID . '/details', (string) $lastRequest->getUri());
     }
 
-    /**
-     * Test: quando il Client ha mTLS configurato, la richiesta usa la porta 444.
-     */
-    public function testGetUsesPort444WhenClientHasMtlsConfigured(): void
-    {
-        $response = new \GuzzleHttp\Psr7\Response(
-            200,
-            ['Content-Type' => 'application/json'],
-            json_encode([
-                'uuid' => self::RECEIPT_UUID,
-                'type' => 'sale',
-                'total_amount' => '244',
-                'document_number' => '0001-0001',
-                'document_datetime' => '2025-07-22T09:45:22',
-                'parent_receipt_uuid' => null,
-                'is_voidable' => true,
-                'is_returnable' => true,
-                'pdf_url' => null,
-                'total_taxable_amount' => '200',
-                'total_uncollected_amount' => '0',
-                'total_vat_amount' => '44',
-                'total_discount' => '0',
-                'items' => [],
-                'customer_lottery_code' => null,
-                'cashier_uuid' => null,
-            ], JSON_THROW_ON_ERROR),
-        );
-        $fakeClient = new FakePsr18Client([$response]);
-
-        ReceiptDetails::setClient(new Client(
-            bearerToken: 'merchant-token',
-            environment: Environment::Sandbox,
-            mtlsCertPath: '/path/to/cert.pem',
-            mtlsKeyPath: '/path/to/key.pem',
-            httpClient: $fakeClient,
-        ));
-
-        ReceiptDetails::get(self::RECEIPT_UUID);
-
-        $uri = (string) $fakeClient->lastRequest?->getUri();
-        $this->assertStringContainsString(':444', $uri);
-    }
 
     /**
      * Test: UUID invalido solleva eccezione locale senza chiamare l'API.

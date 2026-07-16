@@ -63,23 +63,21 @@ use Psr\Log\NullLogger;
  *
  * Senza logger iniettato, usa NullLogger (silent).
  *
- * **Nota su mTLS e porta 444:**
- * Un sottoinsieme degli endpoint `/mf1/*` richiede mTLS ed è esposto sulla porta `444`:
- * `/mf1/receipts*` (tutte le operazioni su Receipt/ReceiptDetails), `/mf1/notifications`,
- * `/mf1/pems/{serial_number}/receipts`, `/mf1/pems/{serial_number}/telemetry`,
- * `/mf1/pems/{serial_number}/inactivity-period` e `/mf1/pems/{serial_number}/offline-period`.
- * Quando `mtlsCertPath` è configurato, questo Client usa automaticamente `:444`.
- * Gli altri endpoint (`/mf2/merchants`, `/mf2/pems`, `/mf1/cashiers`, `/mf1/pems` list/get/close/
- * activation/emergency-reports/download-data, `/mf1/cash-registers`) NON richiedono mTLS e usano
- * la porta standard: costruisci un Client **separato** (senza mtlsCertPath/mtlsKeyPath) per quelle
- * chiamate. Ricorda di richiamare `ApiResource::setClient()` ogni volta che cambi Client, dato che
+ * **Nota su mTLS:**
+ * Un sottoinsieme degli endpoint `/v1/mf1/*` richiede mTLS:
+ * `/v1/mf1/receipts*` (tutte le operazioni su Receipt/ReceiptDetails), `/v1/mf1/notifications`,
+ * `/v1/mf1/pems/telemetry`, `/v1/mf1/pems/{serial_number}/receipts`, 
+ * `/v1/mf1/pems/{serial_number}/inactivity-period` e `/v1/mf1/pems/{serial_number}/offline-period`.
+ * Gli altri endpoint (`/v1/mf2/merchants`, `/v1/mf2/pems`, `/v1/mf1/cashiers`, `/v1/mf1/pems` list/get/close/
+ * activation/emergency-reports/download-data, `/v1/mf1/cash-registers`) NON richiedono mTLS.
+ * Costruisci un Client **separato** (senza mtlsCertPath/mtlsKeyPath) per quelle chiamate non mTLS.
+ * Ricorda di richiamare `ApiResource::setClient()` ogni volta che cambi Client, dato che
  * tutte le resource condividono lo stesso slot statico.
  */
 final readonly class Client
 {
     private const string SANDBOX_BASE_URI = 'https://ereceipts-it-sandbox.acubeapi.com';
     private const string PRODUCTION_BASE_URI = 'https://ereceipts-it.acubeapi.com';
-    private const int MTLS_PORT = 444;
 
     private string $baseUri;
     private Psr18ClientInterface $httpClient;
@@ -128,11 +126,6 @@ final readonly class Client
             Environment::Sandbox => self::SANDBOX_BASE_URI,
             Environment::Production => self::PRODUCTION_BASE_URI,
         };
-
-        // Gli endpoint mTLS (/mf1/receipts*) sono esposti sulla porta 444.
-        if ($this->mtlsCertPath !== null) {
-            $baseUri .= ':' . self::MTLS_PORT;
-        }
 
         $this->baseUri = $baseUri;
 

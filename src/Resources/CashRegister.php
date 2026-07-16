@@ -20,7 +20,7 @@ use AndreaBallarin\ACubeItalyReceipts\Internal\UuidValidator;
  */
 final class CashRegister extends ApiResource
 {
-    private const string PATH = '/mf1/cash-registers';
+    private const string PATH = '/v1/mf1/cash-registers';
 
     /**
      * @param string $uuid identificatore univoco del cash register (RFC 4122)
@@ -28,6 +28,7 @@ final class CashRegister extends ApiResource
      * @param string $name nome descrittivo del cash register
      * @param string $mtlsCertificate certificato mTLS (PEM, newline reali)
      * @param string $privateKey chiave privata (PEM, newline reali)
+     * @param string $pkcs12 certificato mTLS e chiave privata in formato PKCS#12 (base64)
      */
     public function __construct(
         public string $uuid,
@@ -35,6 +36,7 @@ final class CashRegister extends ApiResource
         public string $name,
         public string $mtlsCertificate,
         public string $privateKey,
+        public string $pkcs12 = '',
     ) {
         UuidValidator::assertValid($uuid, 'uuid');
     }
@@ -55,8 +57,9 @@ final class CashRegister extends ApiResource
             uuid: (string) $data['uuid'],
             pemSerialNumber: (string) $data['pem_serial_number'],
             name: (string) $data['name'],
-            mtlsCertificate: self::unescapeNewlines((string) $data['mtls_certificate']),
-            privateKey: self::unescapeNewlines((string) $data['private_key']),
+            mtlsCertificate: self::unescapeNewlines((string) ($data['mtls_certificate']['pem']['certificate'] ?? '')),
+            privateKey: self::unescapeNewlines((string) ($data['mtls_certificate']['pem']['private_key'] ?? '')),
+            pkcs12: (string) ($data['mtls_certificate']['pkcs12'] ?? ''),
         );
     }
 
@@ -72,8 +75,13 @@ final class CashRegister extends ApiResource
             'uuid' => $this->uuid,
             'pem_serial_number' => $this->pemSerialNumber,
             'name' => $this->name,
-            'mtls_certificate' => $this->mtlsCertificate,
-            'private_key' => $this->privateKey,
+            'mtls_certificate' => [
+                'pem' => [
+                    'certificate' => $this->mtlsCertificate,
+                    'private_key' => $this->privateKey,
+                ],
+                'pkcs12' => $this->pkcs12,
+            ],
         ];
     }
 

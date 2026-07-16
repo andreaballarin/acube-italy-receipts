@@ -14,7 +14,7 @@ use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\CashierStatus;
  */
 final class Cashier extends ApiResource
 {
-    private const string PATH = '/mf1/cashiers';
+    private const string PATH = '/v1/mf1/cashiers';
 
     /**
      * @param string $uuid identificatore univoco del cassiere (RFC 4122)

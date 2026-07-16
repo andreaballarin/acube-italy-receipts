@@ -13,7 +13,7 @@ declare(strict_types=1);
  * 5. Attiva il PEM
  * 6. Crea un cash register (ottiene il certificato mTLS + chiave privata)
  * 7. Scrive certificato/chiave su disco
- * 8. Crea un Client con mTLS (porta 444 automatica) ed emette uno scontrino
+ * 8. Crea un Client con mTLS (porta 443) ed emette uno scontrino
  * 9. Recupera lo scontrino e il suo dettaglio fiscale completo
  * 10. Annulla lo scontrino
  *
@@ -21,7 +21,7 @@ declare(strict_types=1);
  * TUTTE le resource (Merchant, Pem, CashRegister, Receipt, ReceiptDetails, ecc.).
  * Per questo motivo richiamiamo setClient() ogni volta che cambia il bearer token
  * (Supplier -> Merchant) o la configurazione mTLS (nessun mTLS fino al cash register,
- * poi mTLS+444 solo per gli endpoint /mf1/receipts*).
+ * poi mTLS (porta 443) solo per gli endpoint /mf1/receipts*).
  */
 
 require __DIR__ . '/../vendor/autoload.php';
@@ -31,12 +31,14 @@ use AndreaBallarin\ACubeItalyReceipts\Resources\{
     CashRegister,
     Merchant,
     MerchantDraft,
+    PaymentDetail,
     Pem,
     Receipt,
     ReceiptDetails,
     ReceiptDraft,
     ReceiptItem,
 };
+use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\PaymentType;
 use AndreaBallarin\ACubeItalyReceipts\ValueObjects\Address;
 use AndreaBallarin\ACubeItalyReceipts\Exceptions\AcubeException;
 
@@ -130,7 +132,7 @@ try {
     printf("Certificato salvato in: %s\n", $certPath);
 
     // ========================================================================
-    // Step 8: Client con mTLS (porta 444 automatica) ed emissione scontrino
+    // Step 8: Client con mTLS (porta 443) ed emissione scontrino
     // ========================================================================
 
     $receiptsClient = new Client(
@@ -150,7 +152,9 @@ try {
 
     $draft = new ReceiptDraft(
         items: [$item],
-        electronicPaymentAmount: '100',
+        paymentDetails: [
+            new PaymentDetail(type: PaymentType::Electronic, amount: '100.00'),
+        ],
     );
 
     $receipt = Receipt::create($draft);

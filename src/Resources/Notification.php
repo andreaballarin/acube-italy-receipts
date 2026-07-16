@@ -13,11 +13,11 @@ use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\NotificationType;
 
 /**
  * Notifica di sistema (Notification della spec).
- * `list()` richiede mTLS (client con mtlsCertPath configurato, porta 444).
+ * `list()` richiede mTLS (client con mtlsCertPath configurato, porta 443).
  */
 final class Notification extends ApiResource
 {
-    private const string PATH = '/mf1/notifications';
+    private const string PATH = '/v1/mf1/notifications';
     private const array VALID_SCOPES = ['global', 'merchant', 'pem'];
 
     /**

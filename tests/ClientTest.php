@@ -58,9 +58,9 @@ class ClientTest extends TestCase
     }
 
     /**
-     * Test: senza mTLS configurato, la richiesta non usa la porta 444.
+     * Test: le richieste non usano mai la porta 444 (rimossa dalla spec v1; tutte le comunicazioni devono usare la 443).
      */
-    public function testRequestWithoutMtlsDoesNotAppendPort444(): void
+    public function testRequestNeverUsesPort444(): void
     {
         $response = new \GuzzleHttp\Psr7\Response(200, [], json_encode(['ok' => true], JSON_THROW_ON_ERROR));
         $fakeClient = new Support\FakePsr18Client([$response]);
@@ -78,27 +78,6 @@ class ClientTest extends TestCase
         $this->assertStringNotContainsString(':444', $uri);
     }
 
-    /**
-     * Test: con mTLS configurato, la richiesta usa la porta 444.
-     */
-    public function testRequestWithMtlsCertPathAppendsPort444(): void
-    {
-        $response = new \GuzzleHttp\Psr7\Response(200, [], json_encode(['ok' => true], JSON_THROW_ON_ERROR));
-        $fakeClient = new Support\FakePsr18Client([$response]);
-
-        $client = new Client(
-            bearerToken: 'token',
-            environment: Environment::Sandbox,
-            mtlsCertPath: '/path/to/cert.pem',
-            mtlsKeyPath: '/path/to/key.pem',
-            httpClient: $fakeClient,
-        );
-
-        $client->request('POST', '/mf1/receipts', ['items' => []]);
-
-        $uri = (string) $fakeClient->lastRequest?->getUri();
-        $this->assertStringContainsString('ereceipts-it-sandbox.acubeapi.com:444', $uri);
-    }
 
     /**
      * Test: un body vuoto (es. 202 di PEM activation) non lancia JsonException e ritorna [].

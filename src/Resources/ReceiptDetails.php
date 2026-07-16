@@ -10,7 +10,7 @@ use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\ReceiptType;
 
 /**
  * Dettaglio fiscale completo di un documento emesso (righe + totali), diverso
- * dalla risposta "summary" di Receipt::get(). Chiamata con mTLS + porta 444,
+ * dalla risposta "summary" di Receipt::get(). Chiamata con mTLS + porta 443,
  * come tutti gli endpoint /mf1/receipts*.
  *
  * Classe separata da Receipt perché lo shape è sostanzialmente più ricco
@@ -20,7 +20,7 @@ use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\ReceiptType;
  */
 final class ReceiptDetails extends ApiResource
 {
-    private const string PATH = '/mf1/receipts';
+    private const string PATH = '/v1/mf1/receipts';
 
     /**
      * @param string $uuid identificatore univoco del documento (RFC 4122)

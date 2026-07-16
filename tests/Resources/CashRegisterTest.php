@@ -36,8 +36,13 @@ class CashRegisterTest extends TestCase
             'uuid' => 'f69023bf-ee89-4d66-a7e7-9a65e4f365da',
             'pem_serial_number' => 'A2F4-000001',
             'name' => 'Cash register first floor',
-            'mtls_certificate' => $certWithLiteralBackslashN,
-            'private_key' => $keyWithLiteralBackslashN,
+            'mtls_certificate' => [
+                'pem' => [
+                    'certificate' => $certWithLiteralBackslashN,
+                    'private_key' => $keyWithLiteralBackslashN,
+                ],
+                'pkcs12' => 'base64pkcs12',
+            ],
         ], JSON_THROW_ON_ERROR);
 
         $response = new \GuzzleHttp\Psr7\Response(201, ['Content-Type' => 'application/json'], $rawJson);
@@ -66,8 +71,13 @@ class CashRegisterTest extends TestCase
                 'uuid' => 'f69023bf-ee89-4d66-a7e7-9a65e4f365da',
                 'pem_serial_number' => 'A2F4-000001',
                 'name' => 'Cash register first floor',
-                'mtls_certificate' => 'CERT',
-                'private_key' => 'KEY',
+                'mtls_certificate' => [
+                    'pem' => [
+                        'certificate' => 'CERT',
+                        'private_key' => 'KEY',
+                    ],
+                    'pkcs12' => '',
+                ],
             ], JSON_THROW_ON_ERROR),
         );
         $fakeClient = new FakePsr18Client([$response]);
@@ -81,7 +91,7 @@ class CashRegisterTest extends TestCase
         $lastRequest = $fakeClient->lastRequest;
         $this->assertNotNull($lastRequest);
         $this->assertSame('POST', $lastRequest->getMethod());
-        $this->assertStringContainsString('/mf1/cash-register', (string) $lastRequest->getUri());
+        $this->assertStringContainsString('/v1/mf1/cash-registers', (string) $lastRequest->getUri());
 
         $body = json_decode((string) $lastRequest->getBody(), associative: true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame('A2F4-000001', $body['pem_serial_number']);

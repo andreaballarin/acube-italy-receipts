@@ -23,6 +23,8 @@ use AndreaBallarin\ACubeItalyReceipts\Environment;
 use AndreaBallarin\ACubeItalyReceipts\Resources\Receipt;
 use AndreaBallarin\ACubeItalyReceipts\Resources\ReceiptDraft;
 use AndreaBallarin\ACubeItalyReceipts\Resources\ReceiptItem;
+use AndreaBallarin\ACubeItalyReceipts\Resources\PaymentDetail;
+use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\PaymentType;
 use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\ReceiptItemType;
 use AndreaBallarin\ACubeItalyReceipts\Exceptions\{
     AcubeValidationException,
@@ -80,11 +82,12 @@ try {
         vatRateCode: '4.00',   // aliquota ridotta per alimenti
     );
 
-    // Crea la draft — anche qui DecimalAmount valida importi
+    // Crea la draft con payment_details (API v1: i vecchi campi flat sono stati rimossi)
     $draft = new ReceiptDraft(
         items: [$espresso, $cornetto],
-        cashPaymentAmount: '2.70',  // validato
-        discount: '0.00',           // validato
+        paymentDetails: [
+            new PaymentDetail(type: PaymentType::Cash, amount: '2.70'),
+        ],
     );
 
     // Emette lo scontrino presso Acube
