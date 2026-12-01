@@ -22,6 +22,8 @@ final class ReturnableReceiptItem extends Model
      * @param string $discount sconto lordo, default "0"
      * @param bool $prepaidOrVoucher importo già riscosso o voucher monouso, default false
      * @param bool $complimentary articolo gratuito, default false
+     * @param string $surcharge maggiorazione lorda, default "0"
+     * @param ?string $atecoCode codice ATECO a 6 caratteri (null per mono-attività)
      */
     public function __construct(
         public int $id,
@@ -29,12 +31,14 @@ final class ReturnableReceiptItem extends Model
         public string $returnedQuantity,
         public string $description,
         public string $unitPrice,
-        public ?string $vatRateCode,
+        public ?string $vatRateCode = null,
         public ReceiptItemType $type = ReceiptItemType::Goods,
         public bool $simplifiedVatAllocation = false,
         public string $discount = '0',
         public bool $prepaidOrVoucher = false,
         public bool $complimentary = false,
+        public string $surcharge = '0',
+        public ?string $atecoCode = null,
     ) {}
 
     /**
@@ -57,6 +61,8 @@ final class ReturnableReceiptItem extends Model
             discount: (string) ($data['discount'] ?? '0'),
             prepaidOrVoucher: (bool) ($data['prepaid_or_voucher'] ?? false),
             complimentary: (bool) ($data['complimentary'] ?? false),
+            surcharge: (string) ($data['surcharge'] ?? '0'),
+            atecoCode: isset($data['ateco_code']) ? (string) $data['ateco_code'] : null,
         );
     }
 
@@ -76,8 +82,10 @@ final class ReturnableReceiptItem extends Model
             'vat_rate_code' => $this->vatRateCode,
             'simplified_vat_allocation' => $this->simplifiedVatAllocation,
             'discount' => $this->discount,
+            'surcharge' => $this->surcharge,
             'prepaid_or_voucher' => $this->prepaidOrVoucher,
             'complimentary' => $this->complimentary,
+            'ateco_code' => $this->atecoCode,
         ];
     }
 }

@@ -18,6 +18,7 @@ final class PemDetailedOutput extends Model
      * @param Address $address indirizzo fisico del PEM
      * @param ?PEMJournalStatus $journalStatus stato del journal attivo; valorizzato solo se status è Online
      * @param ?string $registrationKey chiave di registrazione, presente solo finché il PEM non è stato attivato
+     * @param ?MealVouchersInvoicedToIssuer $mealVouchersInvoicedToIssuer stato dell'opzione buoni pasto fatturati all'emittente
      */
     public function __construct(
         public string $serialNumber,
@@ -25,6 +26,7 @@ final class PemDetailedOutput extends Model
         public Address $address,
         public ?PEMJournalStatus $journalStatus,
         public ?string $registrationKey,
+        public ?MealVouchersInvoicedToIssuer $mealVouchersInvoicedToIssuer = null,
     ) {
         if ($serialNumber === '') {
             throw new \InvalidArgumentException('serial_number: value cannot be empty');
@@ -47,6 +49,9 @@ final class PemDetailedOutput extends Model
                 ? PEMJournalStatus::from((string) $data['journal_status'])
                 : null,
             registrationKey: isset($data['registration_key']) ? (string) $data['registration_key'] : null,
+            mealVouchersInvoicedToIssuer: isset($data['meal_vouchers_invoiced_to_issuer'])
+                ? MealVouchersInvoicedToIssuer::fromArray((array) $data['meal_vouchers_invoiced_to_issuer'])
+                : null,
         );
     }
 
@@ -62,6 +67,7 @@ final class PemDetailedOutput extends Model
             'address' => $this->address->toArray(),
             'journal_status' => $this->journalStatus?->value,
             'registration_key' => $this->registrationKey,
+            'meal_vouchers_invoiced_to_issuer' => $this->mealVouchersInvoicedToIssuer?->toArray(),
         ];
     }
 }

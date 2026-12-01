@@ -15,12 +15,16 @@ final class PemConfigurationOutput extends Model
      * @param ?bool $displayCashierName se mostrare il nome del cassiere sullo scontrino
      * @param ?string $receiptHeader testo di intestazione personalizzato
      * @param ?string $footerText testo di chiusura personalizzato
+     * @param ?bool $displayCashRegisterName se mostrare il nome del punto cassa sullo scontrino
+     * @param ?bool $mealVouchersInvoicedToIssuer se i buoni pasto sono fatturati all'emittente
      */
     public function __construct(
         public ?ReceiptFormat $receiptFormat = null,
         public ?bool $displayCashierName = null,
         public ?string $receiptHeader = null,
         public ?string $footerText = null,
+        public ?bool $displayCashRegisterName = null,
+        public ?bool $mealVouchersInvoicedToIssuer = null,
     ) {}
 
     /**
@@ -36,6 +40,12 @@ final class PemConfigurationOutput extends Model
             displayCashierName: isset($data['display_cashier_name']) ? (bool) $data['display_cashier_name'] : null,
             receiptHeader: isset($data['receipt_header']) ? (string) $data['receipt_header'] : null,
             footerText: isset($data['footer_text']) ? (string) $data['footer_text'] : null,
+            displayCashRegisterName: isset($data['display_cash_register_name'])
+                ? (bool) $data['display_cash_register_name']
+                : null,
+            mealVouchersInvoicedToIssuer: isset($data['meal_vouchers_invoiced_to_issuer'])
+                ? (bool) $data['meal_vouchers_invoiced_to_issuer']
+                : null,
         );
     }
 
@@ -48,8 +58,10 @@ final class PemConfigurationOutput extends Model
         return [
             'receipt_format' => $this->receiptFormat?->value,
             'display_cashier_name' => $this->displayCashierName,
+            'display_cash_register_name' => $this->displayCashRegisterName,
             'receipt_header' => $this->receiptHeader,
             'footer_text' => $this->footerText,
+            'meal_vouchers_invoiced_to_issuer' => $this->mealVouchersInvoicedToIssuer,
         ];
     }
 }

@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased (Adeguamento release A-Cube Dicembre 2026)
+
+### Breaking Changes
+
+- **Pagamenti con buoni (`PaymentType` / `PaymentDetail`)**:
+  - Rimosso `PaymentType::Ticket` (`ticket`) e sostituito con `PaymentType::MealVouchers` (`meal_vouchers`) e `PaymentType::OtherVouchers` (`other_vouchers`).
+  - Rinominato `PaymentType::Credit` (`credit`) in `PaymentType::UncollectedGoods` (`uncollected_goods`).
+  - Rinominato `PaymentDetail::$ticketQuantity` (`ticket_quantity`) in `PaymentDetail::$voucherCount` (`voucher_count`), con validazione obbligatoria (`>= 1`) per `meal_vouchers`/`other_vouchers` e `null` per tutte le altre tipologie.
+- **Resi (`return-data`)**:
+  - Sostituito l'endpoint rimosso `GET /v1/mf1/receipts/{receipt_uuid}/returnable-items` con `GET /v1/mf1/receipts/{receipt_uuid}/return-data` tramite `Receipt::returnData()` (ritorna `ReturnDataOutput` con `items`, `lottery`, `summary` e `paymentDetails`). `Receipt::returnableItems()` è ora deprecato e delega internamente a `Receipt::returnData()->items`.
+  - Aggiunti `surcharge` e `atecoCode` su `ReturnableReceiptItem`.
+- **Logo e configurazione PEM (`PemConfigurationInput`)**:
+  - Rimosso `logo` da `PemConfigurationInput` (`POST /v1/mf2/pems` e `PUT /v1/mf2/pems/{serial_number}/configuration`).
+  - Aggiunti `Pem::uploadConfigurationLogo()` (`PUT .../configuration/logo`, `Content-Type: image/png`, 204) e `Pem::deleteConfigurationLogo()` (`DELETE .../configuration/logo`, 204).
+- **Periodi di inattività (`POST /v1/mf1/pems/{serial_number}/inactivity-period`)**:
+  - Confermata e testata la gestione di `202 Accepted` con body vuoto e degli errori di validazione `422` (`AcubeValidationException`).
+- **Dismissione PEM (`POST /v1/mf2/pems/{serial_number}/discard`)**:
+  - Aggiunti `Pem::discard()` (gestisce `202` senza leggere/deserializzare il body) e l'enum `PemDiscardReason` (incluso il nuovo valore `pem-inactivity`).
+
+### Added
+
+- **Ripartizione pagamenti nei resi**: supporto al campo opzionale `paymentDetails` (`ReturnPaymentDetail[]` + enum `ReturnPaymentType`) su `ReturnViaSamePemInput`.
+- **Opzione buoni pasto fatturati all'emittente**: aggiunto `mealVouchersInvoicedToIssuer` (e `displayCashRegisterName`) su `PemConfigurationInput`/`PemConfigurationOutput`, e `MealVouchersInvoicedToIssuer` su `PemDetailedOutput`.
+- **Password PKCS#12**: aggiunto `CashRegister::$pkcs12Password` (`mtls_certificate.pkcs12_password`).
+- **Emergency Report MF2**: aggiunti `status` (`Mf2ReportStatus`) e `completedAt` su `EmergencyReportOutput`, oltre a `Pem::downloadEmergencyReport()` e `Pem::downloadEmergencyReportResult()`.
+- **Nuovi endpoint MF1 e MF2**:
+  - `DeviceEvent` e `DeviceEventTransmission` (MF1 e MF2, inclusi `/download` e `/result` XML)
+  - `InactivityPeriod` (MF1 e MF2)
+  - `BackofficeReport` (MF1: list, requests, PDF, `diagnostics`, `journal-reading`, `maintenance-operations`, `receipts`)
+  - `Swid` (MF1: verifica stato SWID e download XML per componente)
+- **Specifiche OpenAPI split**: aggiunti `docs/gov-it-ereceipts-mf1-api.json` e `docs/gov-it-ereceipts-mf2-api.json`.
+
+### Changed
+
+- Aggiornato `ReceiptItem` con `atecoCode` opzionale (6 caratteri), `Pem::create()` con `onPremise`, `PemBasicOutput` con `configurationSynchronised`, `VatRateEnum` (`4.00`, `5.00`, `10.00`, `22.00`), e docblock `itemsPerPage` (fino a 100) su `Merchant::list()`, `Pem::listForMerchant()`, `Pem::listEmergencyReports()`.
+- Esteso `Client::requestRaw()` per supportare upload binari con `Content-Type` personalizzato.
+
 ## 1.0.11
 
 ### Added

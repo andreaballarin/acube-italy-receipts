@@ -5,7 +5,13 @@ declare(strict_types=1);
 namespace AndreaBallarin\ACubeItalyReceipts\Tests\Resources;
 
 use AndreaBallarin\ACubeItalyReceipts\Client;
-use AndreaBallarin\ACubeItalyReceipts\Exceptions\{AcubeConflictException, AcubeNotFoundException};
+use AndreaBallarin\ACubeItalyReceipts\Exceptions\{
+    AcubeConflictException,
+    AcubeNotFoundException,
+    AcubeValidationException,
+};
+use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\Mf2ReportStatus;
+use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\PemDiscardReason;
 use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\PemOfflineReason;
 use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\PEMStatus;
 use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\ReceiptFormat;
@@ -87,6 +93,11 @@ class PemTest extends TestCase
                 ],
                 'journal_status' => null,
                 'registration_key' => '527462046048ce9bc72e64d77b975fdafd448825',
+                'meal_vouchers_invoiced_to_issuer' => [
+                    'enabled' => true,
+                    'last_switched_at' => '2026-10-15T12:00:00',
+                    'next_switch_at' => null,
+                ],
             ], JSON_THROW_ON_ERROR),
         );
         $fakeClient = new FakePsr18Client([$response]);
@@ -98,6 +109,9 @@ class PemTest extends TestCase
         $this->assertSame('A2F4-000001', $pem->serialNumber);
         $this->assertSame(\AndreaBallarin\ACubeItalyReceipts\Resources\Enums\PEMStatus::Online, $pem->status);
         $this->assertSame('527462046048ce9bc72e64d77b975fdafd448825', $pem->registrationKey);
+        $this->assertTrue($pem->mealVouchersInvoicedToIssuer?->enabled);
+        $this->assertSame('2026-10-15T12:00:00', $pem->mealVouchersInvoicedToIssuer?->lastSwitchedAt);
+        $this->assertNull($pem->mealVouchersInvoicedToIssuer?->nextSwitchAt);
 
         $lastRequest = $fakeClient->lastRequest;
         $this->assertNotNull($lastRequest);
@@ -267,17 +281,17 @@ class PemTest extends TestCase
     }
 
     /**
-     * Test: communicateInactivityPeriod() invia il body corretto.
+     * Test: communicateInactivityPeriod() invia il body corretto e accetta 202 con body vuoto.
      */
     public function testCommunicateInactivityPeriodSendsBody(): void
     {
-        $response = new \GuzzleHttp\Psr7\Response(200, ['Content-Type' => 'application/json'], '{}');
+        $response = new \GuzzleHttp\Psr7\Response(202, [], '');
         $fakeClient = new FakePsr18Client([$response]);
         Pem::setClient(new Client(bearerToken: 'merchant-token', httpClient: $fakeClient));
 
         Pem::communicateInactivityPeriod(
             'A2F4-000001',
-            new InactivityPeriodInput(startAt: '2025-01-01T00:00:00', endAt: '2025-01-02T00:00:00'),
+            new InactivityPeriodInput(startAt: '2026-01-15T12:00:00', endAt: '2026-01-25T12:00:00'),
         );
 
         $lastRequest = $fakeClient->lastRequest;
@@ -285,7 +299,32 @@ class PemTest extends TestCase
         $this->assertStringEndsWith('/mf1/pems/A2F4-000001/inactivity-period', (string) $lastRequest->getUri());
 
         $body = json_decode((string) $lastRequest->getBody(), associative: true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame('2025-01-01T00:00:00', $body['start_at']);
+        $this->assertSame('2026-01-15T12:00:00', $body['start_at']);
+    }
+
+    /**
+     * Test: communicateInactivityPeriod() mappa gli errori di validazione 422 in AcubeValidationException.
+     */
+    public function testCommunicateInactivityPeriodMaps422ToValidationException(): void
+    {
+        $response = new \GuzzleHttp\Psr7\Response(
+            422,
+            ['Content-Type' => 'application/json'],
+            json_encode([
+                'type' => '/errors/422',
+                'title' => 'Unprocessable Content',
+                'status' => 422,
+                'detail' => 'end_at must be after start_at',
+            ], JSON_THROW_ON_ERROR),
+        );
+        $fakeClient = new FakePsr18Client([$response]);
+        Pem::setClient(new Client(bearerToken: 'merchant-token', httpClient: $fakeClient));
+
+        $this->expectException(AcubeValidationException::class);
+        Pem::communicateInactivityPeriod(
+            'A2F4-000001',
+            new InactivityPeriodInput(startAt: '2026-01-25T12:00:00', endAt: '2026-01-15T12:00:00'),
+        );
     }
 
     /**
@@ -402,8 +441,10 @@ class PemTest extends TestCase
             json_encode([
                 'receipt_format' => 'standard',
                 'display_cashier_name' => true,
+                'display_cash_register_name' => true,
                 'receipt_header' => 'Header',
                 'footer_text' => 'Footer',
+                'meal_vouchers_invoiced_to_issuer' => true,
             ], JSON_THROW_ON_ERROR),
         );
         $fakeClient = new FakePsr18Client([$response]);
@@ -413,6 +454,8 @@ class PemTest extends TestCase
 
         $this->assertSame(ReceiptFormat::Standard, $configuration->receiptFormat);
         $this->assertTrue($configuration->displayCashierName);
+        $this->assertTrue($configuration->displayCashRegisterName);
+        $this->assertTrue($configuration->mealVouchersInvoicedToIssuer);
         $this->assertStringContainsString(
             '/mf2/pems/A2F4-000001/configuration',
             (string) $fakeClient->lastRequest?->getUri(),
@@ -420,7 +463,7 @@ class PemTest extends TestCase
     }
 
     /**
-     * Test: updateConfiguration() invia PUT con il body corretto.
+     * Test: updateConfiguration() invia PUT con il body corretto (senza campo logo).
      */
     public function testUpdateConfigurationSendsPutAndReturnsConfiguration(): void
     {
@@ -430,8 +473,10 @@ class PemTest extends TestCase
             json_encode([
                 'receipt_format' => 'narrow',
                 'display_cashier_name' => false,
+                'display_cash_register_name' => false,
                 'receipt_header' => null,
                 'footer_text' => null,
+                'meal_vouchers_invoiced_to_issuer' => false,
             ], JSON_THROW_ON_ERROR),
         );
         $fakeClient = new FakePsr18Client([$response]);
@@ -439,7 +484,12 @@ class PemTest extends TestCase
 
         $configuration = Pem::updateConfiguration(
             'A2F4-000001',
-            new PemConfigurationInput(receiptFormat: ReceiptFormat::Narrow, displayCashierName: false),
+            new PemConfigurationInput(
+                receiptFormat: ReceiptFormat::Narrow,
+                displayCashierName: false,
+                displayCashRegisterName: false,
+                mealVouchersInvoicedToIssuer: false,
+            ),
         );
 
         $this->assertSame(ReceiptFormat::Narrow, $configuration->receiptFormat);
@@ -450,6 +500,9 @@ class PemTest extends TestCase
 
         $body = json_decode((string) $lastRequest->getBody(), associative: true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame('narrow', $body['receipt_format']);
+        $this->assertFalse($body['display_cash_register_name']);
+        $this->assertFalse($body['meal_vouchers_invoiced_to_issuer']);
+        $this->assertArrayNotHasKey('logo', $body);
     }
 
     /**
@@ -469,6 +522,63 @@ class PemTest extends TestCase
             '/mf2/pems/A2F4-000001/configuration/logo',
             (string) $fakeClient->lastRequest?->getUri(),
         );
+    }
+
+    /**
+     * Test: uploadConfigurationLogo() invia PUT con Content-Type image/png e accetta 204.
+     */
+    public function testUploadConfigurationLogoSendsPngBinary(): void
+    {
+        $pngBytes = "\x89PNG\r\n\x1a\nfake-png-content";
+        $response = new \GuzzleHttp\Psr7\Response(204, [], '');
+        $fakeClient = new FakePsr18Client([$response]);
+        Pem::setClient(new Client(bearerToken: 'supplier-token', httpClient: $fakeClient));
+
+        Pem::uploadConfigurationLogo('A2F4-000001', $pngBytes);
+
+        $lastRequest = $fakeClient->lastRequest;
+        $this->assertNotNull($lastRequest);
+        $this->assertSame('PUT', $lastRequest->getMethod());
+        $this->assertSame('image/png', $lastRequest->getHeaderLine('Content-Type'));
+        $this->assertSame($pngBytes, (string) $lastRequest->getBody());
+        $this->assertStringEndsWith('/mf2/pems/A2F4-000001/configuration/logo', (string) $lastRequest->getUri());
+    }
+
+    /**
+     * Test: deleteConfigurationLogo() invia DELETE e accetta 204.
+     */
+    public function testDeleteConfigurationLogoSendsDelete(): void
+    {
+        $response = new \GuzzleHttp\Psr7\Response(204, [], '');
+        $fakeClient = new FakePsr18Client([$response]);
+        Pem::setClient(new Client(bearerToken: 'supplier-token', httpClient: $fakeClient));
+
+        Pem::deleteConfigurationLogo('A2F4-000001');
+
+        $lastRequest = $fakeClient->lastRequest;
+        $this->assertNotNull($lastRequest);
+        $this->assertSame('DELETE', $lastRequest->getMethod());
+        $this->assertStringEndsWith('/mf2/pems/A2F4-000001/configuration/logo', (string) $lastRequest->getUri());
+    }
+
+    /**
+     * Test: discard() invia POST con reason (incluso pem-inactivity) e accetta 202 senza body.
+     */
+    public function testDiscardSendsReasonAndAccepts202EmptyBody(): void
+    {
+        $response = new \GuzzleHttp\Psr7\Response(202, [], '');
+        $fakeClient = new FakePsr18Client([$response]);
+        Pem::setClient(new Client(bearerToken: 'supplier-token', httpClient: $fakeClient));
+
+        Pem::discard('A2F4-000001', PemDiscardReason::PemInactivity);
+
+        $lastRequest = $fakeClient->lastRequest;
+        $this->assertNotNull($lastRequest);
+        $this->assertSame('POST', $lastRequest->getMethod());
+        $this->assertStringEndsWith('/mf2/pems/A2F4-000001/discard', (string) $lastRequest->getUri());
+
+        $body = json_decode((string) $lastRequest->getBody(), associative: true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('pem-inactivity', $body['reason']);
     }
 
     /**
@@ -501,7 +611,12 @@ class PemTest extends TestCase
         $response = new \GuzzleHttp\Psr7\Response(
             200,
             ['Content-Type' => 'application/json'],
-            json_encode(['id' => 42, 'closed_at' => '2025-01-01T00:00:00'], JSON_THROW_ON_ERROR),
+            json_encode([
+                'id' => 42,
+                'closed_at' => '2025-01-01T00:00:00',
+                'status' => 'ok',
+                'completed_at' => '2025-01-01T00:05:00',
+            ], JSON_THROW_ON_ERROR),
         );
         $fakeClient = new FakePsr18Client([$response]);
         Pem::setClient(new Client(bearerToken: 'merchant-token', httpClient: $fakeClient));
@@ -509,8 +624,36 @@ class PemTest extends TestCase
         $report = Pem::getEmergencyReport('A2F4-000001', '42');
 
         $this->assertSame(42, $report->id);
+        $this->assertSame(Mf2ReportStatus::Ok, $report->status);
+        $this->assertSame('2025-01-01T00:05:00', $report->completedAt);
         $this->assertStringEndsWith(
             '/mf2/pems/A2F4-000001/emergency-reports/42',
+            (string) $fakeClient->lastRequest?->getUri(),
+        );
+    }
+
+    /**
+     * Test: downloadEmergencyReport() e downloadEmergencyReportResult() ritornano l'XML grezzo.
+     */
+    public function testDownloadEmergencyReportAndResultReturnXml(): void
+    {
+        $xml = '<TrasmCorr/>';
+        $resultXml = '<EsitoTrasmCorrEM/>';
+        $fakeClient = new FakePsr18Client([
+            new \GuzzleHttp\Psr7\Response(200, ['Content-Type' => 'application/xml'], $xml),
+            new \GuzzleHttp\Psr7\Response(200, ['Content-Type' => 'application/xml'], $resultXml),
+        ]);
+        Pem::setClient(new Client(bearerToken: 'supplier-token', httpClient: $fakeClient));
+
+        $this->assertSame($xml, Pem::downloadEmergencyReport('A2F4-000001', '42'));
+        $this->assertStringEndsWith(
+            '/mf2/pems/A2F4-000001/emergency-reports/42/download',
+            (string) $fakeClient->lastRequest?->getUri(),
+        );
+
+        $this->assertSame($resultXml, Pem::downloadEmergencyReportResult('A2F4-000001', '42'));
+        $this->assertStringEndsWith(
+            '/mf2/pems/A2F4-000001/emergency-reports/42/result',
             (string) $fakeClient->lastRequest?->getUri(),
         );
     }

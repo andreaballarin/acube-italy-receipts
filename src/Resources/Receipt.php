@@ -288,7 +288,32 @@ final class Receipt extends ApiResource
     }
 
     /**
+     * Recupera i dati completi di reso di uno scontrino di vendita: righe con quantità
+     * venduta e già resa, codici lotteria, riepiloghi IVA e importi ancora rendibili per pagamento.
+     * Sostituisce l'endpoint rimosso `GET /v1/mf1/receipts/{receipt_uuid}/returnable-items`.
+     *
+     * @param string $uuid il documento UUID (RFC 4122)
+     *
+     * @throws \InvalidArgumentException se l'UUID è malformato
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return ReturnDataOutput i dati di reso dello scontrino
+     */
+    public static function returnData(string $uuid): ReturnDataOutput
+    {
+        UuidValidator::assertValid($uuid, 'uuid');
+
+        $response = self::client()->request('GET', self::PATH . '/' . rawurlencode($uuid) . '/return-data');
+
+        return ReturnDataOutput::fromArray($response);
+    }
+
+    /**
      * Recupera le quantità ancora rendibili delle righe di un documento emesso.
+     * Chiama internamente `GET /v1/mf1/receipts/{uuid}/return-data` ed estrae `items`.
+     *
+     * @deprecated Usa Receipt::returnData() per ottenere righe, lotteria, riepilogo IVA e pagamenti rendibili.
      *
      * @param string $uuid il documento UUID (RFC 4122)
      *
@@ -300,14 +325,7 @@ final class Receipt extends ApiResource
      */
     public static function returnableItems(string $uuid): array
     {
-        UuidValidator::assertValid($uuid, 'uuid');
-
-        $response = self::client()->request('GET', self::PATH . '/' . rawurlencode($uuid) . '/returnable-items');
-
-        return array_map(
-            static fn (mixed $item): ReturnableReceiptItem => ReturnableReceiptItem::fromArray((array) $item),
-            $response,
-        );
+        return self::returnData($uuid)->items;
     }
 
     /**

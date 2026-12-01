@@ -107,7 +107,7 @@ final class Merchant extends ApiResource
      * Recupera l'elenco dei merchant registrati dal Supplier autenticato.
      *
      * @param int $page numero di pagina (default 1)
-     * @param int $itemsPerPage dimensione della pagina (default 30, max 30)
+     * @param int $itemsPerPage dimensione della pagina (default 30, max 100)
      *
      * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
      * @throws Exceptions\AcubeTransportException se la rete fallisce

@@ -29,6 +29,7 @@ final class CashRegister extends ApiResource
      * @param string $mtlsCertificate certificato mTLS (PEM, newline reali)
      * @param string $privateKey chiave privata (PEM, newline reali)
      * @param string $pkcs12 certificato mTLS e chiave privata in formato PKCS#12 (base64)
+     * @param string $pkcs12Password password del certificato PKCS#12 (corrisponde al serial number del PEM)
      */
     public function __construct(
         public string $uuid,
@@ -37,6 +38,7 @@ final class CashRegister extends ApiResource
         public string $mtlsCertificate,
         public string $privateKey,
         public string $pkcs12 = '',
+        public string $pkcs12Password = '',
     ) {
         UuidValidator::assertValid($uuid, 'uuid');
     }
@@ -60,6 +62,7 @@ final class CashRegister extends ApiResource
             mtlsCertificate: self::unescapeNewlines((string) ($data['mtls_certificate']['pem']['certificate'] ?? '')),
             privateKey: self::unescapeNewlines((string) ($data['mtls_certificate']['pem']['private_key'] ?? '')),
             pkcs12: (string) ($data['mtls_certificate']['pkcs12'] ?? ''),
+            pkcs12Password: (string) ($data['mtls_certificate']['pkcs12_password'] ?? ''),
         );
     }
 
@@ -81,6 +84,7 @@ final class CashRegister extends ApiResource
                     'private_key' => $this->privateKey,
                 ],
                 'pkcs12' => $this->pkcs12,
+                'pkcs12_password' => $this->pkcs12Password,
             ],
         ];
     }

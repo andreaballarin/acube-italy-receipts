@@ -19,12 +19,14 @@ final class PemBasicOutput extends Model
      * @param string $type tipologia del PEM
      * @param string $status stato del PEM
      * @param Address $address indirizzo fisico del PEM
+     * @param ?bool $configurationSynchronised se la configurazione del PEM è sincronizzata
      */
     public function __construct(
         public string $serialNumber,
         public string $type,
         public string $status,
         public Address $address,
+        public ?bool $configurationSynchronised = null,
     ) {}
 
     /**
@@ -40,6 +42,9 @@ final class PemBasicOutput extends Model
             type: (string) $data['type'],
             status: (string) $data['status'],
             address: Address::fromArray((array) $data['address']),
+            configurationSynchronised: isset($data['configuration_synchronised'])
+                ? (bool) $data['configuration_synchronised']
+                : null,
         );
     }
 
@@ -54,6 +59,7 @@ final class PemBasicOutput extends Model
             'type' => $this->type,
             'status' => $this->status,
             'address' => $this->address->toArray(),
+            'configuration_synchronised' => $this->configurationSynchronised,
         ];
     }
 }

@@ -42,6 +42,7 @@ class CashRegisterTest extends TestCase
                     'private_key' => $keyWithLiteralBackslashN,
                 ],
                 'pkcs12' => 'base64pkcs12',
+                'pkcs12_password' => 'A2F4-000001',
             ],
         ], JSON_THROW_ON_ERROR);
 
@@ -57,6 +58,7 @@ class CashRegisterTest extends TestCase
         $this->assertStringContainsString("\n", $cashRegister->privateKey);
         $this->assertStringNotContainsString('\n', $cashRegister->privateKey);
         $this->assertStringStartsWith("-----BEGIN CERTIFICATE-----\nMIIB", $cashRegister->mtlsCertificate);
+        $this->assertSame('A2F4-000001', $cashRegister->pkcs12Password);
     }
 
     /**

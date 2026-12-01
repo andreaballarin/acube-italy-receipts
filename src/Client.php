@@ -256,23 +256,37 @@ final readonly class Client
 
     /**
      * Esegue una richiesta HTTP autenticata e ritorna il body grezzo, senza tentare
-     * la decodifica JSON. Usato per contenuti binari (PDF del receipt, ZIP dei dati del PEM).
+     * la decodifica JSON. Usato per contenuti binari o XML (PDF del receipt, ZIP dei dati del PEM,
+     * upload/download logo PNG, download XML di segnalazioni/SWID/emergency report).
      *
-     * @param string $method HTTP method (tipicamente GET)
-     * @param string $path path relativo al baseUri (es. "/mf1/receipts/{uuid}/pdf")
+     * @param string $method HTTP method (tipicamente GET o PUT)
+     * @param string $path path relativo al baseUri (es. "/v1/mf1/receipts/{uuid}/pdf")
+     * @param ?string $rawBody body binario/grezzo opzionale da inviare (es. PNG per upload logo)
+     * @param ?string $contentType header Content-Type da inviare con $rawBody (es. "image/png")
      *
      * @throws AcubeException (e sottoclassi) se la risposta è un errore API (status ≥400)
      * @throws AcubeTransportException se la richiesta fallisce a livello di trasporto
      *
      * @return array{body: string, contentType: string}
      */
-    public function requestRaw(string $method, string $path): array
-    {
+    public function requestRaw(
+        string $method,
+        string $path,
+        ?string $rawBody = null,
+        ?string $contentType = null,
+    ): array {
         $startedAt = hrtime(true);
 
         $request = $this->requestFactory
             ->createRequest($method, $this->baseUri . $path)
             ->withHeader('Authorization', 'Bearer ' . $this->bearerToken);
+
+        if ($rawBody !== null) {
+            if ($contentType !== null) {
+                $request = $request->withHeader('Content-Type', $contentType);
+            }
+            $request = $request->withBody($this->streamFactory->createStream($rawBody));
+        }
 
         $requestHeaders = $request->getHeaders();
 

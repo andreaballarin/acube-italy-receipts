@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace AndreaBallarin\ACubeItalyReceipts\Tests\Resources;
 
 use AndreaBallarin\ACubeItalyReceipts\Client;
+use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\PaymentType;
 use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\ReceiptProofType;
+use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\ReturnPaymentType;
+use AndreaBallarin\ACubeItalyReceipts\Resources\PaymentDetail;
 use AndreaBallarin\ACubeItalyReceipts\Resources\Receipt;
+use AndreaBallarin\ACubeItalyReceipts\Resources\ReceiptDraft;
 use AndreaBallarin\ACubeItalyReceipts\Resources\ReceiptItem;
 use AndreaBallarin\ACubeItalyReceipts\Resources\ReturnItem;
+use AndreaBallarin\ACubeItalyReceipts\Resources\ReturnPaymentDetail;
 use AndreaBallarin\ACubeItalyReceipts\Resources\ReturnViaDifferentDeviceInput;
 use AndreaBallarin\ACubeItalyReceipts\Resources\ReturnViaProofInput;
 use AndreaBallarin\ACubeItalyReceipts\Resources\ReturnViaSamePemInput;
@@ -156,19 +161,159 @@ class ReceiptTest extends TestCase
         $this->assertStringEndsWith('/mf1/receipts/return-with-proof', (string) $fakeClient->lastRequest?->getUri());
     }
 
-    public function testReturnableItemsReturnsArrayOfItems(): void
+    public function testCreateReceiptWithMealAndOtherVouchersSerializesVoucherCount(): void
+    {
+        $response = new \GuzzleHttp\Psr7\Response(
+            201,
+            ['Content-Type' => 'application/json'],
+            json_encode($this->receiptPayload('sale'), JSON_THROW_ON_ERROR),
+        );
+        $fakeClient = new FakePsr18Client([$response]);
+        Receipt::setClient(new Client(bearerToken: 'merchant-token', httpClient: $fakeClient));
+
+        $draft = new ReceiptDraft(
+            items: [new ReceiptItem(quantity: '1.00', description: 'Pranzo', unitPrice: '20.00', vatRateCode: '10.00')],
+            paymentDetails: [
+                new PaymentDetail(type: PaymentType::Cash, amount: '4.00'),
+                new PaymentDetail(type: PaymentType::MealVouchers, amount: '16.00', voucherCount: 2),
+            ],
+        );
+
+        Receipt::create($draft);
+
+        $body = json_decode((string) $fakeClient->lastRequest?->getBody(), associative: true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('meal_vouchers', $body['payment_details'][1]['type']);
+        $this->assertSame(2, $body['payment_details'][1]['voucher_count']);
+        $this->assertArrayNotHasKey('ticket_quantity', $body['payment_details'][1]);
+    }
+
+    public function testPaymentDetailRequiresVoucherCountForVoucherTypes(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new PaymentDetail(type: PaymentType::MealVouchers, amount: '16.00');
+    }
+
+    public function testPaymentDetailRejectsVoucherCountForNonVoucherTypes(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new PaymentDetail(type: PaymentType::Cash, amount: '4.00', voucherCount: 1);
+    }
+
+    public function testReturnItemsWithPaymentDetailsSendsRefundSplit(): void
+    {
+        $response = new \GuzzleHttp\Psr7\Response(
+            201,
+            ['Content-Type' => 'application/json'],
+            json_encode($this->receiptPayload('return'), JSON_THROW_ON_ERROR),
+        );
+        $fakeClient = new FakePsr18Client([$response]);
+        Receipt::setClient(new Client(bearerToken: 'merchant-token', httpClient: $fakeClient));
+
+        $input = new ReturnViaSamePemInput(
+            items: [new ReturnItem(id: 1, quantity: '1.00')],
+            documentNumber: '0001-0001',
+            paymentDetails: [
+                new ReturnPaymentDetail(type: ReturnPaymentType::Cash, amount: '3.00'),
+                new ReturnPaymentDetail(type: ReturnPaymentType::Vouchers, amount: '2.00', voucherCount: 1),
+            ],
+        );
+        Receipt::returnItems($input);
+
+        $body = json_decode((string) $fakeClient->lastRequest?->getBody(), associative: true, flags: JSON_THROW_ON_ERROR);
+        $this->assertCount(2, $body['payment_details']);
+        $this->assertSame('cash', $body['payment_details'][0]['type']);
+        $this->assertSame('vouchers', $body['payment_details'][1]['type']);
+        $this->assertSame(1, $body['payment_details'][1]['voucher_count']);
+    }
+
+    public function testReturnPaymentDetailRequiresVoucherCountForVouchers(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new ReturnPaymentDetail(type: ReturnPaymentType::Vouchers, amount: '2.00');
+    }
+
+    public function testReturnDataHydratesFullResponse(): void
     {
         $response = new \GuzzleHttp\Psr7\Response(
             200,
             ['Content-Type' => 'application/json'],
             json_encode([
-                [
-                    'id' => 1,
-                    'quantity' => '1.00',
-                    'returned_quantity' => '0.00',
-                    'description' => 'Test item',
-                    'unit_price' => '122.00',
-                    'vat_rate_code' => '22.00',
+                'items' => [
+                    [
+                        'id' => 1,
+                        'type' => 'goods',
+                        'quantity' => '2.00',
+                        'returned_quantity' => '1.00',
+                        'description' => 'Casco di banane',
+                        'unit_price' => '5.20',
+                        'vat_rate_code' => '4.00',
+                        'discount' => '0.40',
+                        'surcharge' => '0.10',
+                    ],
+                ],
+                'lottery' => [
+                    'lottery_code' => 'CODICE123',
+                    'two_dimensional_lottery_code' => null,
+                ],
+                'summary' => [
+                    [
+                        'vat' => ['vat_rate' => '4.00', 'total_vat_amount' => '0.20'],
+                        'total_taxable_amount' => '4.80',
+                        'meal_vouchers_invoiced_to_issuer' => false,
+                    ],
+                ],
+                'payment_details' => [
+                    'cash_payment_amount' => '5.00',
+                    'electronic_payment_amount' => null,
+                    'vouchers' => ['amount' => '8.00', 'count' => 1],
+                    'discount_amount' => null,
+                    'uncollected_goods_gross_amount' => null,
+                    'uncollected_services_gross_amount' => '0.00',
+                ],
+            ], JSON_THROW_ON_ERROR),
+        );
+        $fakeClient = new FakePsr18Client([$response]);
+        Receipt::setClient(new Client(bearerToken: 'merchant-token', httpClient: $fakeClient));
+
+        $returnData = Receipt::returnData(self::RECEIPT_UUID);
+
+        $this->assertCount(1, $returnData->items);
+        $this->assertSame('Casco di banane', $returnData->items[0]->description);
+        $this->assertSame('0.10', $returnData->items[0]->surcharge);
+        $this->assertSame('CODICE123', $returnData->lottery?->lotteryCode);
+        $this->assertCount(1, $returnData->summary);
+        $this->assertSame('4.80', $returnData->summary[0]->totalTaxableAmount);
+        $this->assertSame('0.20', $returnData->summary[0]->vat?->totalVatAmount);
+        $this->assertSame('5.00', $returnData->paymentDetails->cashPaymentAmount);
+        $this->assertSame('8.00', $returnData->paymentDetails->vouchers?->amount);
+        $this->assertSame(1, $returnData->paymentDetails->vouchers?->count);
+        $this->assertStringEndsWith(
+            '/mf1/receipts/' . self::RECEIPT_UUID . '/return-data',
+            (string) $fakeClient->lastRequest?->getUri(),
+        );
+    }
+
+    public function testReturnableItemsDelegatesToReturnData(): void
+    {
+        $response = new \GuzzleHttp\Psr7\Response(
+            200,
+            ['Content-Type' => 'application/json'],
+            json_encode([
+                'items' => [
+                    [
+                        'id' => 1,
+                        'quantity' => '1.00',
+                        'returned_quantity' => '0.00',
+                        'description' => 'Test item',
+                        'unit_price' => '122.00',
+                        'vat_rate_code' => '22.00',
+                        'surcharge' => '0.00',
+                    ],
+                ],
+                'lottery' => null,
+                'summary' => [],
+                'payment_details' => [
+                    'uncollected_services_gross_amount' => '0.00',
                 ],
             ], JSON_THROW_ON_ERROR),
         );
@@ -180,7 +325,7 @@ class ReceiptTest extends TestCase
         $this->assertCount(1, $items);
         $this->assertSame('Test item', $items[0]->description);
         $this->assertStringEndsWith(
-            '/mf1/receipts/' . self::RECEIPT_UUID . '/returnable-items',
+            '/mf1/receipts/' . self::RECEIPT_UUID . '/return-data',
             (string) $fakeClient->lastRequest?->getUri(),
         );
     }

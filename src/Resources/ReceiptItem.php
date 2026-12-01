@@ -28,6 +28,7 @@ final class ReceiptItem extends Model
      * @param string $surcharge sovrapprezzo lordo (es. "0.50"), default "0"
      * @param bool $prepaidOrVoucher importo già riscosso o voucher monouso, default false
      * @param bool $complimentary articolo gratuito, deduce dal totale senza intaccare la base imponibile, default false
+     * @param ?string $atecoCode codice ATECO a 6 caratteri (obbligatorio per merchant multi-attività, null altrimenti)
      *
      * @throws \InvalidArgumentException se valori non sono validi
      */
@@ -42,6 +43,7 @@ final class ReceiptItem extends Model
         public string $surcharge = '0.00',
         public bool $prepaidOrVoucher = false,
         public bool $complimentary = false,
+        public ?string $atecoCode = null,
     ) {
         // Validazioni reciproche
         if ($vatRateCode !== null && $simplifiedVatAllocation) {
@@ -61,6 +63,12 @@ final class ReceiptItem extends Model
         if ($descriptionLen === 0 || $descriptionLen > 1000) {
             throw new \InvalidArgumentException(
                 "description must be between 1 and 1000 characters, got {$descriptionLen}",
+            );
+        }
+
+        if ($atecoCode !== null && strlen($atecoCode) !== 6) {
+            throw new \InvalidArgumentException(
+                "ateco_code must be exactly 6 characters, got '" . $atecoCode . "'",
             );
         }
     }
@@ -90,6 +98,7 @@ final class ReceiptItem extends Model
             surcharge: (string) ($data['surcharge'] ?? '0'),
             prepaidOrVoucher: (bool) ($data['prepaid_or_voucher'] ?? false),
             complimentary: (bool) ($data['complimentary'] ?? false),
+            atecoCode: isset($data['ateco_code']) ? (string) $data['ateco_code'] : null,
         );
     }
 
@@ -101,7 +110,7 @@ final class ReceiptItem extends Model
     #[\Override]
     public function toArray(): array
     {
-        return [
+        $payload = [
             'quantity' => $this->quantity,
             'description' => $this->description,
             'unit_price' => $this->unitPrice,
@@ -113,5 +122,11 @@ final class ReceiptItem extends Model
             'prepaid_or_voucher' => $this->prepaidOrVoucher,
             'complimentary' => $this->complimentary,
         ];
+
+        if ($this->atecoCode !== null) {
+            $payload['ateco_code'] = $this->atecoCode;
+        }
+
+        return $payload;
     }
 }

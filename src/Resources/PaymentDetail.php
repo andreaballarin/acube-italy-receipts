@@ -17,17 +17,29 @@ final class PaymentDetail extends Model
      * @param PaymentType $type tipo di pagamento
      * @param string $amount importo del pagamento, default "0.00"
      * @param ?string $description descrizione del pagamento
-     * @param ?int $ticketQuantity quantità di buoni pasto
+     * @param ?int $voucherCount numero di buoni (obbligatorio per meal_vouchers e other_vouchers, null altrimenti)
      *
-     * @throws \InvalidArgumentException se il formato dell'importo è invalido
+     * @throws \InvalidArgumentException se il formato dell'importo o voucherCount sono invalidi
      */
     public function __construct(
         public PaymentType $type,
         public string $amount = '0.00',
         public ?string $description = null,
-        public ?int $ticketQuantity = null,
+        public ?int $voucherCount = null,
     ) {
         DecimalAmount::assertValid($amount, 'amount', minDecimals: 1, maxDecimals: 8);
+
+        $isVoucher = $type === PaymentType::MealVouchers || $type === PaymentType::OtherVouchers;
+        if ($isVoucher && ($voucherCount === null || $voucherCount < 1)) {
+            throw new \InvalidArgumentException(
+                "voucher_count: required (>= 1) when payment type is '{$type->value}'",
+            );
+        }
+        if (!$isVoucher && $voucherCount !== null) {
+            throw new \InvalidArgumentException(
+                "voucher_count: must be null when payment type is '{$type->value}'",
+            );
+        }
     }
 
     /**
@@ -44,7 +56,7 @@ final class PaymentDetail extends Model
             type: PaymentType::from((string) $data['type']),
             amount: (string) ($data['amount'] ?? '0.00'),
             description: isset($data['description']) ? (string) $data['description'] : null,
-            ticketQuantity: isset($data['ticket_quantity']) ? (int) $data['ticket_quantity'] : null,
+            voucherCount: isset($data['voucher_count']) ? (int) $data['voucher_count'] : null,
         );
     }
 
@@ -60,7 +72,7 @@ final class PaymentDetail extends Model
             'type' => $this->type->value,
             'amount' => $this->amount,
             'description' => $this->description,
-            'ticket_quantity' => $this->ticketQuantity,
+            'voucher_count' => $this->voucherCount,
         ];
     }
 }

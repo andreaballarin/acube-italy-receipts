@@ -53,7 +53,8 @@ Receipt::setClient($client);
 ### 4. Crea uno scontrino
 
 ```php
-use AndreaBallarin\ACubeItalyReceipts\Resources\{ReceiptDraft, ReceiptItem};
+use AndreaBallarin\ACubeItalyReceipts\Resources\{PaymentDetail, ReceiptDraft, ReceiptItem};
+use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\PaymentType;
 
 $item = new ReceiptItem(
     quantity: '1.00',
@@ -64,7 +65,9 @@ $item = new ReceiptItem(
 
 $draft = new ReceiptDraft(
     items: [$item],
-    cashPaymentAmount: '1.20',
+    paymentDetails: [
+        new PaymentDetail(type: PaymentType::Cash, amount: '1.20'),
+    ],
 );
 
 $receipt = Receipt::create($draft);

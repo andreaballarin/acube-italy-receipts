@@ -6,6 +6,7 @@ namespace AndreaBallarin\ACubeItalyReceipts\Resources;
 
 use AndreaBallarin\ACubeItalyReceipts\ApiResource;
 use AndreaBallarin\ACubeItalyReceipts\Internal\UuidValidator;
+use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\PemDiscardReason;
 use AndreaBallarin\ACubeItalyReceipts\Resources\Enums\PEMStatus;
 use AndreaBallarin\ACubeItalyReceipts\ValueObjects\Address;
 
@@ -13,12 +14,13 @@ use AndreaBallarin\ACubeItalyReceipts\ValueObjects\Address;
  * PEM (Punto di Emissione Memorizzato) associato a un merchant.
  *
  * `create()`, `summary()`, `listForMerchant()`, `configuration()`, `updateConfiguration()`,
- * `configurationLogo()`, `listEmergencyReports()`, `getEmergencyReport()` e
- * `createEmergencyReport()` chiamano gli endpoint `/mf2/*` con il Supplier JWT
- * (senza mTLS, porta standard).
+ * `configurationLogo()`, `uploadConfigurationLogo()`, `deleteConfigurationLogo()`, `discard()`,
+ * `listEmergencyReports()`, `getEmergencyReport()`, `createEmergencyReport()`,
+ * `downloadEmergencyReport()` e `downloadEmergencyReportResult()` chiamano gli endpoint `/mf2/*`
+ * con il Supplier JWT (senza mTLS, porta standard).
  * `get()`, `activate()`, `list()`, `close()`, `uploadEmergencyReport()` e `downloadData()`
  * chiamano invece gli endpoint `/mf1/*` con il Merchant JWT (senza mTLS, porta standard).
- * `telemetry()`, `communicateInactivityPeriod()` e `communicateOfflinePeriod()` richiedono
+ * `communicateInactivityPeriod()` e `communicateOfflinePeriod()` richiedono
  * invece mTLS (client con `mtlsCertPath` configurato, porta 443).
  * L'indirizzo fisico del PEM è ereditato dal merchant e non viene restituito qui.
  */
@@ -38,8 +40,11 @@ final class Pem extends ApiResource
     private const string MF2_LIST_BY_MERCHANT_PATH_FORMAT = '/v1/mf2/merchants/%s/pems';
     private const string MF2_CONFIGURATION_PATH_FORMAT = '/v1/mf2/pems/%s/configuration';
     private const string MF2_CONFIGURATION_LOGO_PATH_FORMAT = '/v1/mf2/pems/%s/configuration/logo';
+    private const string MF2_DISCARD_PATH_FORMAT = '/v1/mf2/pems/%s/discard';
     private const string MF2_EMERGENCY_REPORTS_PATH_FORMAT = '/v1/mf2/pems/%s/emergency-reports';
     private const string MF2_EMERGENCY_REPORT_PATH_FORMAT = '/v1/mf2/pems/%s/emergency-reports/%s';
+    private const string MF2_EMERGENCY_REPORT_DOWNLOAD_PATH_FORMAT = '/v1/mf2/pems/%s/emergency-reports/%s/download';
+    private const string MF2_EMERGENCY_REPORT_RESULT_PATH_FORMAT = '/v1/mf2/pems/%s/emergency-reports/%s/result';
 
     /**
      * @param string $serialNumber identificativo del PEM (es. "A2F4-000001")
@@ -88,10 +93,12 @@ final class Pem extends ApiResource
 
     /**
      * Crea un nuovo PEM per il merchant indicato.
+     * Per impostare il logo dello scontrino, usare Pem::uploadConfigurationLogo() dopo la creazione.
      *
      * @param string $merchantUuid UUID del merchant proprietario (RFC 4122)
      * @param ?Address $address indirizzo del PEM, se diverso da quello del merchant
-     * @param ?PemConfigurationInput $configuration configurazione di stampa iniziale
+     * @param ?PemConfigurationInput $configuration configurazione di stampa iniziale (i campi omessi usano i default)
+     * @param ?bool $onPremise se il PEM è on-premise (default false lato server)
      *
      * @throws \InvalidArgumentException se merchantUuid è malformato
      * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
@@ -103,12 +110,16 @@ final class Pem extends ApiResource
         string $merchantUuid,
         ?Address $address = null,
         ?PemConfigurationInput $configuration = null,
+        ?bool $onPremise = null,
     ): self {
         UuidValidator::assertValid($merchantUuid, 'merchant_uuid');
 
         $body = ['merchant_uuid' => $merchantUuid];
         if ($address !== null) {
             $body['address'] = $address->toArray();
+        }
+        if ($onPremise !== null) {
+            $body['on_premise'] = $onPremise;
         }
         if ($configuration !== null) {
             $body['configuration'] = $configuration->toArray();
@@ -146,7 +157,7 @@ final class Pem extends ApiResource
      *
      * @param string $merchantUuid UUID del merchant (RFC 4122)
      * @param int $page numero di pagina (default 1)
-     * @param int $itemsPerPage dimensione della pagina (default 30, max 30)
+     * @param int $itemsPerPage dimensione della pagina (default 30, max 100)
      *
      * @throws \InvalidArgumentException se merchantUuid è malformato
      * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
@@ -195,10 +206,13 @@ final class Pem extends ApiResource
     }
 
     /**
-     * Aggiorna la configurazione di stampa di un PEM.
+     * Sostituisce l'intera configurazione di stampa di un PEM.
+     * Tutti i campi della configurazione sono richiesti.
+     * Attenzione: cambiare `receipt_format` elimina il logo configurato, che dovrà essere ricaricato
+     * con `Pem::uploadConfigurationLogo()`.
      *
      * @param string $serialNumber numero seriale del PEM
-     * @param PemConfigurationInput $input la nuova configurazione
+     * @param PemConfigurationInput $input la nuova configurazione completa
      *
      * @throws \InvalidArgumentException se serialNumber è vuoto
      * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
@@ -247,11 +261,86 @@ final class Pem extends ApiResource
     }
 
     /**
+     * Carica o sostituisce il logo di un PEM come immagine PNG (Content-Type: image/png).
+     * L'immagine viene convertita in bianco e nero e adattata al formato scontrino del PEM.
+     * Risposta attesa: 204 No Content.
+     *
+     * @param string $serialNumber numero seriale del PEM
+     * @param string $pngBytes contenuto binario del file PNG
+     *
+     * @throws \InvalidArgumentException se serialNumber o pngBytes sono vuoti
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     */
+    public static function uploadConfigurationLogo(string $serialNumber, string $pngBytes): void
+    {
+        if ($serialNumber === '') {
+            throw new \InvalidArgumentException('serial_number: value cannot be empty');
+        }
+        if ($pngBytes === '') {
+            throw new \InvalidArgumentException('pngBytes: value cannot be empty');
+        }
+
+        self::client()->requestRaw(
+            'PUT',
+            sprintf(self::MF2_CONFIGURATION_LOGO_PATH_FORMAT, rawurlencode($serialNumber)),
+            rawBody: $pngBytes,
+            contentType: 'image/png',
+        );
+    }
+
+    /**
+     * Elimina il logo configurato per un PEM (DELETE /v1/mf2/pems/{serial_number}/configuration/logo).
+     * Risposta attesa: 204 No Content.
+     *
+     * @param string $serialNumber numero seriale del PEM
+     *
+     * @throws \InvalidArgumentException se serialNumber è vuoto
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     */
+    public static function deleteConfigurationLogo(string $serialNumber): void
+    {
+        if ($serialNumber === '') {
+            throw new \InvalidArgumentException('serial_number: value cannot be empty');
+        }
+
+        self::client()->request(
+            'DELETE',
+            sprintf(self::MF2_CONFIGURATION_LOGO_PATH_FORMAT, rawurlencode($serialNumber)),
+        );
+    }
+
+    /**
+     * Dismette un PEM presso l'Agenzia delle Entrate (POST /v1/mf2/pems/{serial_number}/discard).
+     * Risposta attesa: 202 Accepted senza body. Per leggere lo stato aggiornato, chiamare `Pem::summary()`.
+     *
+     * @param string $serialNumber numero seriale del PEM
+     * @param PemDiscardReason $reason motivazione della dismissione
+     *
+     * @throws \InvalidArgumentException se serialNumber è vuoto
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     */
+    public static function discard(string $serialNumber, PemDiscardReason $reason): void
+    {
+        if ($serialNumber === '') {
+            throw new \InvalidArgumentException('serial_number: value cannot be empty');
+        }
+
+        self::client()->request(
+            'POST',
+            sprintf(self::MF2_DISCARD_PATH_FORMAT, rawurlencode($serialNumber)),
+            ['reason' => $reason->value],
+        );
+    }
+
+    /**
      * Recupera l'elenco degli Emergency Report caricati per un PEM (lato mf2).
      *
      * @param string $serialNumber numero seriale del PEM
      * @param int $page numero di pagina (default 1)
-     * @param int $itemsPerPage dimensione della pagina (default 30, max 30)
+     * @param int $itemsPerPage dimensione della pagina (default 30, max 100)
      *
      * @throws \InvalidArgumentException se serialNumber è vuoto
      * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
@@ -330,6 +419,72 @@ final class Pem extends ApiResource
         );
 
         return EmergencyReportOutput::fromArray($response);
+    }
+
+    /**
+     * Scarica l'XML di un Emergency Report (lato mf2).
+     *
+     * @param string $serialNumber numero seriale del PEM
+     * @param string $id identificativo dell'emergency report
+     *
+     * @throws \InvalidArgumentException se serialNumber o id sono vuoti
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return string contenuto XML dell'emergency report
+     */
+    public static function downloadEmergencyReport(string $serialNumber, string $id): string
+    {
+        if ($serialNumber === '') {
+            throw new \InvalidArgumentException('serial_number: value cannot be empty');
+        }
+        if ($id === '') {
+            throw new \InvalidArgumentException('id: value cannot be empty');
+        }
+
+        $result = self::client()->requestRaw(
+            'GET',
+            sprintf(
+                self::MF2_EMERGENCY_REPORT_DOWNLOAD_PATH_FORMAT,
+                rawurlencode($serialNumber),
+                rawurlencode($id),
+            ),
+        );
+
+        return $result['body'];
+    }
+
+    /**
+     * Scarica l'XML dell'esito AdE di un Emergency Report (lato mf2).
+     *
+     * @param string $serialNumber numero seriale del PEM
+     * @param string $id identificativo dell'emergency report
+     *
+     * @throws \InvalidArgumentException se serialNumber o id sono vuoti
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeTransportException se la rete fallisce
+     *
+     * @return string contenuto XML dell'esito dell'Agenzia delle Entrate
+     */
+    public static function downloadEmergencyReportResult(string $serialNumber, string $id): string
+    {
+        if ($serialNumber === '') {
+            throw new \InvalidArgumentException('serial_number: value cannot be empty');
+        }
+        if ($id === '') {
+            throw new \InvalidArgumentException('id: value cannot be empty');
+        }
+
+        $result = self::client()->requestRaw(
+            'GET',
+            sprintf(
+                self::MF2_EMERGENCY_REPORT_RESULT_PATH_FORMAT,
+                rawurlencode($serialNumber),
+                rawurlencode($id),
+            ),
+        );
+
+        return $result['body'];
     }
 
     /**
@@ -443,12 +598,17 @@ final class Pem extends ApiResource
 
     /**
      * Comunica un periodo di inattività del PEM. Richiede mTLS.
+     * Risposta attesa: 202 Accepted (invio asincrono verso AdE). Ripetere lo stesso periodo
+     * (stesso PEM, start_at e end_at) è idempotente e restituisce nuovamente 202 senza effetti.
+     * Errori di validazione (es. end_at non successivo a start_at) sollevano AcubeValidationException (422).
      *
      * @param string $serialNumber numero seriale del PEM
      * @param InactivityPeriodInput $input il periodo di inattività da comunicare
      *
      * @throws \InvalidArgumentException se serialNumber è vuoto
-     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna errore
+     * @throws Exceptions\AcubeValidationException se i dati del periodo non sono validi (422)
+     * @throws Exceptions\AcubeConflictException se il PEM non è online (409)
+     * @throws Exceptions\AcubeException (e sottoclassi) se l'API ritorna altro errore
      * @throws Exceptions\AcubeTransportException se la rete fallisce
      */
     public static function communicateInactivityPeriod(string $serialNumber, InactivityPeriodInput $input): void
