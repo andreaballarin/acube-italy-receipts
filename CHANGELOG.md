@@ -2,7 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased (Adeguamento release A-Cube Dicembre 2026)
+## 2.0.0 - 2026-12-01
+
+Adeguamento alla release A-Cube eReceipts Dicembre 2026 (MF1 & MF2).
 
 ### Breaking Changes
 
